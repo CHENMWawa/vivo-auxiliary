@@ -32,3 +32,6 @@ block block_cota COTA
 link_file iris_cache "$MOD/iris.jar" framework/vivo-services.jar
 link_file boot_animation "$DATA/media/bootanimation.zip" media/bootanimation.zip
 link_file shut_animation "$DATA/media/shutanimation.zip" media/shutanimation.zip
+
+. "$MOD/window.sh"
+window_mount

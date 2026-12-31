@@ -174,7 +174,7 @@ public final class AnimationActivity extends Screen {
         }
         void close() {
             image.removeCallbacks(this);
-            Module.IO.execute(() -> { if (zip != null) try { zip.close(); } catch (IOException ignored) {} });
+            IO.execute(() -> { if (zip != null) try { zip.close(); } catch (IOException ignored) {} });
         }
     }
     private void play() {
@@ -187,7 +187,7 @@ public final class AnimationActivity extends Screen {
     }
     @Override protected void onPause() { stop(); super.onPause(); }
     @Override protected void onDestroy() {
-        Module.IO.execute(() -> { stored.delete(); draft.delete(); });
+        IO.execute(() -> { stored.delete(); draft.delete(); });
         super.onDestroy();
     }
 }

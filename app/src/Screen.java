@@ -23,8 +23,11 @@ import android.widget.Toast;
 import android.widget.Switch;
 import java.io.IOException;
 import java.util.function.Consumer;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 abstract class Screen extends Activity {
+    static final ExecutorService IO = Executors.newSingleThreadExecutor();
     int bg, surface, surface2, ink, muted, accent, onAccent, selected, onSelected, good, goodBg, amber, amberBg;
     LinearLayout root;
     FrameLayout pages;
@@ -39,7 +42,7 @@ abstract class Screen extends Activity {
         });
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(14), dp(6), dp(18), dp(5)); root.addView(bar);
-        if (!(this instanceof MainActivity)) {
+        if (!isTaskRoot()) {
             Button back = action("‹", this::finish); style(back, bg, ink); back.setTextSize(32);
             back.setContentDescription("返回"); bar.addView(back, new LinearLayout.LayoutParams(dp(44),dp(52)));
         }
@@ -69,7 +72,7 @@ abstract class Screen extends Activity {
     }
     interface Job<T> { T run() throws IOException; }
     <T> void async(Job<T> work, Consumer<T> done, Runnable failure) {
-        Module.IO.execute(() -> {
+        IO.execute(() -> {
             try {
                 T result = work.run();
                 runOnUiThread(() -> { if (!isDestroyed() && !isFinishing()) done.accept(result); });

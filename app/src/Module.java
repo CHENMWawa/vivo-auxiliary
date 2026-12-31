@@ -2,12 +2,9 @@ package io.github.chenmwawa.vivoauxiliary;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
 
-/** Only fixed commands and integer parameters cross su. File bytes travel over the pipe. */
+/** Only fixed commands, integers and validated SHA-256 digests cross su. File bytes travel over the pipe. */
 final class Module {
-    static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final String CONTROL = "export ASH_STANDALONE=1; exec /data/adb/ksu/bin/busybox sh /data/adb/modules/vivo_auxiliary/control.sh ";
 
     static java.util.Map<String,String> options(String command) throws IOException {

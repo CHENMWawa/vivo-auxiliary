@@ -18,6 +18,7 @@
         </activity>
         <activity android:name=".BluetoothActivity" android:exported="false" />
         <activity android:name=".CpuActivity" android:exported="false" />
+        <activity android:name=".WindowActivity" android:exported="false" />
         <activity android:name=".AnimationActivity" android:exported="false" />
         <service android:name=".DirectTileService" android:exported="true"
             android:label="@string/tile_direct" android:icon="@drawable/ic_tile_direct"

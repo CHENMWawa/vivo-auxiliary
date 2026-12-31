@@ -1,8 +1,8 @@
 # vivo Auxiliary
 
-面向 vivo / iQOO OriginOS 的 KernelSU 增强模块，配套独立的原生 Android 管理应用。一个模块管理动画、系统更新、Iris 缓存、CPU 核心和蓝牙低延迟。
+面向 vivo / iQOO OriginOS 的 KernelSU 增强模块，配套独立的原生 Android 管理应用。一个模块管理动画、系统更新、Iris 缓存、窗口截图限制、CPU 核心和蓝牙低延迟。
 
-**当前为公开预测试版。** 前往 [Releases](https://github.com/CHENMWawa/vivo-auxiliary/releases) 下载同一版本的模块 ZIP 和管理 APK。GitHub 自动生成的 Source code ZIP 不是安装包。
+**当前为公开预测试版。** 前往 [Releases](https://github.com/CHENMWawa/vivo-auxiliary/releases) 下载同一版本的模块 ZIP 和管理 APK。可选的 **Auxiliary Toolkit** 有独立版本号，只在生成窗口数据包时需要。GitHub 自动生成的 Source code ZIP 不是安装包。
 
 ## 安装与升级
 
@@ -20,6 +20,7 @@
 | 开机、关机动画 | 系统默认 | 各自导入、预览、应用、启停、导出和删除 |
 | 屏蔽 OTA、COTA | 分别开启 | 仅覆盖 `system/app/Updater` 和 `system/app/COTA`，不改 PackageInstaller |
 | Iris 缓存复用 | 匹配后开启 | 复用调节亮度时的 Iris HIDL 服务，未匹配时仅跳过此项 |
+| 窗口截图限制 | 未导入、默认关闭 | Toolkit 离线分析，管理应用导入后可启停、删除 |
 | CPU 核心控制 | 无禁用配置，开机应用关闭 | 按最高频率分组，刷新状态、保存、立即应用和恢复 |
 | 蓝牙低延迟 | 不主动切换，自动化全关 | A2DP 直切、快捷磁贴和四项自动化 |
 
@@ -30,6 +31,18 @@
 动画、OTA、COTA 和 Iris 设置在重启后生效。配置与动画保存在 `/data/adb/vivo_auxiliary/`，独立于模块目录。`post-fs-data.sh` 和 `late-load.sh` 共用挂载前处理，按配置生成 `.replace` 和硬链接。开机和关机动画分别使用 `media/bootanimation.zip`、`media/shutanimation.zip`，无需常驻进程。
 
 Iris 补丁针对 `PD2171_A_15.3.19.0.W10`。安装时从本机 `vivo-services.jar` 复制并写入四段差异，只保留与已验证补丁结果 SHA-256 一致的文件。仓库和发行包均不含完整厂商 JAR。
+
+### 窗口截图限制 · Toolkit 1.0.0
+
+1. 若有 FlagSecureDisabler 或其他覆盖 `services.jar` 的模块，先在 KernelSU 停用，再重启。可以与安装 Auxiliary 模块共用这次重启。
+2. 安装可选的 `vivo_Auxiliary_Toolkit-v1.0.0.apk`，打开「反编译并分析」。匹配后选择「导出 Auxiliary 数据包」，通过系统文件选择器保存 `Window-xxxxxxxx.vap.zip`。Toolkit 不使用 Root、无需网络、无常驻服务。
+3. 在主应用的「系统增强 → 窗口截图限制」导入该文件。确认开启并重启。导入后可卸载 Toolkit。停用保留本机补丁，删除清除补丁；修改重启生效。数据包不是 KernelSU 安装包。
+
+此项为**全局窗口策略**，启用后原本受 `FLAG_SECURE` 保护的窗口内容可能进入截图或录屏。它不修改 DRM、截图事件通知、设备策略和敏感内容检查，不保证所有界面都能录制。框架不兼容可能影响启动；若无法正常开机，使用 KernelSU 安全模式停用模块。
+
+Toolkit 是专用 DEX 分析工具，不是通用 Java 反编译器。它只还原目标窗口判断、显示对应的指令和表达式。VAP v1 只记录两个 SHA-256 和三项定位数据，既不含厂商代码，也不接受脚本、任意写入指令或整包 JAR。管理应用在本机核对方法与字段、生成并校验产物，模块在挂载前检查框架版本与冲突。系统更新后若不再匹配，需基于新框架重新生成数据包。
+
+目前验证样本为上述 OriginOS 5 / Android 15 固件，支持符合当前匹配规则的标准、未压缩 DEX；不支持 DEX 041 容器。自定义资源目录 `window/` 位于 `/data/adb/vivo_auxiliary/`。源码见 [toolkit/](toolkit/) 和 [framework/](framework/)。
 
 ### CPU
 
@@ -56,10 +69,11 @@ JDK 17+、Python 3、`aapt` 和 `zipalign` 需在 PATH 中。设置以下环境�
 | `CXX` | Android ARM64 C++ 编译器，例如 NDK 的 `aarch64-linux-android34-clang++` |
 | `APK_KEYSTORE`、`APK_PASS_FILE` | 自备的单条目密钥库和口令文件路径，保存在仓库外，覆盖升级需使用同一签名 |
 
-版本来自 `module/module.prop`。构建先运行蓝牙策略与动画 ZIP 时间线测试，再生成管理 APK 和内嵌蓝牙 DEX 的模块 ZIP，产物在 `dist/`。`build/` 每次重新生成。
+主版本来自 `module/module.prop`，Toolkit 独立版本在 `build.py`。构建运行蓝牙策略、动画 ZIP 时间线和 VAP 读写测试，再生成管理 APK、Toolkit APK 和内嵌蓝牙 DEX 的模块 ZIP，产物在 `dist/`。`build/` 每次重新生成。
 
 ## 来源
 
 - 模块作者：ChatGPT。动画和 CPU 功能源自 Chenmw 的 `custom_boot_shutdown_animation` 与 `chenmw_cpu4`，更新屏蔽和 Iris 源自 Operit 的 `vivo_ota_cota_block` 与 `iris_hidl_cache`。
 - 蓝牙逻辑、磁贴及原生界面基于 [TWS Latency v0.3.0](https://github.com/CHENMWawa/tws-latency/tree/v0.3.0) 修改，保留 [Apache-2.0 许可](LICENSE-TWS.txt) 与[修改声明](NOTICE.txt)。
+- 窗口功能的灵感来自 BlassGO 的 [Android FlagSecure Disabler](https://github.com/BlassGO/Android-FlagSecure-Disabler)，感谢原作者。Toolkit 与 VAP 由本项目独立实现，参考 [AOSP DEX 格式](https://source.android.com/docs/core/runtime/dex-format)。
 - [Zygisk API v4](https://github.com/topjohnwu/zygisk-module-sample/tree/7bb941ac8edfcffd1d23761e401c45ca95409dc1) 头文件保留原作者声明及许可。

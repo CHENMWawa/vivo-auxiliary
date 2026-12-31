@@ -1,4 +1,4 @@
-"""Build the paired Android manager and KernelSU ZIP. No installed module required."""
+"""Build the KernelSU ZIP and the two independent, signed Android applications."""
 import os
 from pathlib import Path
 from shutil import copyfileobj, rmtree
@@ -20,6 +20,8 @@ android = env['ANDROID_JAR']
 signer = ['java', '-jar', env['APK_SIGNER']]
 package = 'io.github.chenmwawa.vivoauxiliary'
 shared = sorted(Path('shared').glob('*.java'))
+framework = sorted(Path('framework').glob('*.java'))
+licenses = [Path('LICENSE-TWS.txt'), Path('NOTICE.txt')]
 
 
 def cmd(*args):
@@ -29,7 +31,7 @@ def cmd(*args):
 def compile_java(target, *src):
     classes = build / target
     classes.mkdir()
-    cmd('javac', '--release', '17', '-encoding', 'UTF-8', '-cp', android, '-d', classes, *shared, *src)
+    cmd('javac', '--release', '17', '-encoding', 'UTF-8', '-cp', android, '-d', classes, *src)
     return classes
 
 
@@ -50,29 +52,35 @@ def put(archive, path, name):
         copyfileobj(src, dst)
 
 
-checks = compile_java('tests', Path('app/src/AnimationZip.java'), *Path('tests').glob('*.java'))
-for test in ('DirectPolicyTest', 'AnimationZipTest'):
-    cmd('java', '-cp', checks, package + '.' + test)
-licenses = [Path('LICENSE-TWS.txt'), Path('NOTICE.txt')]
-unsigned = build / 'unsigned.apk'
-aligned = build / 'aligned.apk'
-apk = dist / f'vivo_Auxiliary-{version}.apk'
-cmd('aapt', 'package', '-f', '-m', '-J', build, '-M', 'app/AndroidManifest.xml', '-S', 'app/res',
-    '-I', env.get('RES_JAR', android), '--version-code', prop['versionCode'],
-    '--version-name', version.lstrip('v'), '-F', unsigned)
-app_dex = dex('app', *sorted(Path('app/src').glob('*.java')), *build.rglob('R.java'))
-with ZipFile(unsigned, 'a') as archive:
-    archive.writestr(ZipInfo('classes.dex'), app_dex.read_bytes())
-    for path in licenses:
-        put(archive, path, 'assets/' + path.name)
-cmd('zipalign', '-f', '4', unsigned, aligned)
-cmd(*signer, 'sign', '--ks', env['APK_KEYSTORE'], '--ks-pass', 'file:' + env['APK_PASS_FILE'],
-    '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true',
-    '--v4-signing-enabled', 'false', '--out', apk, aligned)
-cmd(*signer, 'verify', '--verbose', '--print-certs', apk)
-cmd('zipalign', '-c', '4', apk)
+def application(target, name, code, label, *sources):
+    work = build / (target + '-res')
+    work.mkdir()
+    unsigned, aligned = work / 'unsigned.apk', work / 'aligned.apk'
+    apk = dist / f'{name}-{label}.apk'
+    res = ['-S', 'toolkit/res'] if target == 'toolkit' else []
+    cmd('aapt', 'package', '-f', '-m', '-J', work, '-M', target + '/AndroidManifest.xml', *res,
+        '-S', 'app/res', '-I', env.get('RES_JAR', android), '--version-code', code,
+        '--version-name', label.lstrip('v'), '-F', unsigned)
+    app_dex = dex(target, *framework, *sources, *sorted(Path(target, 'src').glob('*.java')), *work.rglob('R.java'))
+    with ZipFile(unsigned, 'a') as archive:
+        archive.writestr(ZipInfo('classes.dex'), app_dex.read_bytes())
+        for path in licenses:
+            put(archive, path, 'assets/' + path.name)
+    cmd('zipalign', '-f', '4', unsigned, aligned)
+    cmd(*signer, 'sign', '--ks', env['APK_KEYSTORE'], '--ks-pass', 'file:' + env['APK_PASS_FILE'],
+        '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true',
+        '--v4-signing-enabled', 'false', '--out', apk, aligned)
+    cmd(*signer, 'verify', '--verbose', '--print-certs', apk)
+    cmd('zipalign', '-c', '4', apk)
+    print(apk)
 
-payload = dex('bluetooth', *sorted(Path('bluetooth').glob('*.java'))).read_bytes()
+
+checks = compile_java('tests', *shared, *framework, Path('app/src/AnimationZip.java'), *Path('tests').glob('*.java'))
+for test in ('DirectPolicyTest', 'AnimationZipTest', 'WindowPlanTest'):
+    cmd('java', '-cp', checks, package + '.' + test)
+application('app', 'vivo_Auxiliary', prop['versionCode'], version, *shared)
+application('toolkit', 'vivo_Auxiliary_Toolkit', '10000', 'v1.0.0', Path('app/src/Screen.java'))
+payload = dex('bluetooth', *shared, *sorted(Path('bluetooth').glob('*.java'))).read_bytes()
 (build / 'bluetooth.inc').write_text('alignas(4) static const unsigned char dex[] = {' +
                                      ','.join(map(str, payload)) + '};\n')
 so = build / 'arm64-v8a.so'
@@ -86,4 +94,4 @@ with ZipFile(output, 'w') as archive:
     put(archive, so, 'zygisk/arm64-v8a.so')
     for path in licenses:
         put(archive, path, path.name)
-print(apk, output, sep='\n')
+print(output)
