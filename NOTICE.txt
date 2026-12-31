@@ -1,0 +1,19 @@
+vivo Auxiliary · ChatGPT
+Bluetooth controls, automation, tile and native Android UI adapted from
+TWS Latency v0.3.0 by CHENMWawa and contributors (Apache-2.0).
+https://github.com/CHENMWawa/tws-latency/tree/v0.3.0
+Changes: separate package and protocol, single Bluetooth backend, Zygisk entry,
+revised state handling and UI. See LICENSE-TWS.txt.
+
+Zygisk API header, Copyright 2022-2023 John "topjohnwu" Wu.
+https://github.com/topjohnwu/zygisk-module-sample/tree/7bb941ac8edfcffd1d23761e401c45ca95409dc1
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.

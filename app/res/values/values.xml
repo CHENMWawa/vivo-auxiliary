@@ -1,0 +1,12 @@
+<!-- Adapted from TWS Latency v0.3.0, Apache-2.0 -->
+<resources>
+    <string name="app_name">vivo Auxiliary</string>
+    <string name="tile_direct">蓝牙低延迟</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#2F5FC7</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#F7F8FE</item>
+    </style>
+</resources>

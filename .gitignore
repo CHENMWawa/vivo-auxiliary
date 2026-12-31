@@ -1,0 +1,8 @@
+/build/
+/dist/
+/module/system/media/
+/module/system/framework/*.jar
+*.p12
+*.jks
+*.keystore
+*.pass

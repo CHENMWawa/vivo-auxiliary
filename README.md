@@ -1,0 +1,65 @@
+# vivo Auxiliary
+
+面向 vivo / iQOO OriginOS 的 KernelSU 增强模块，配套独立的原生 Android 管理应用。一个模块管理动画、系统更新、Iris 缓存、CPU 核心和蓝牙低延迟。
+
+**当前为公开预测试版。** 前往 [Releases](https://github.com/CHENMWawa/vivo-auxiliary/releases) 下载同一版本的模块 ZIP 和管理 APK。GitHub 自动生成的 Source code ZIP 不是安装包。
+
+## 安装与升级
+
+- 开发环境：V2171A，OriginOS / Android 15，`PD2171_A_15.3.19.0.W10`，KernelSU 3.3.2，Hybrid Mount 6.2.5（VFS），Zygisk Next 1.5.2。管理应用 Android 14 起，蓝牙执行层为 ARM64，依赖 vivo 蓝牙接口。其他固件未验证。
+- 由 KernelSU 授予管理应用 Root 权限，供读取模块配置、管理动画和操作 CPU 使用。系统挂载需要挂载组件；只有蓝牙功能需要 Zygisk。
+
+1. 从 v1.0.0 升级前，先另存模块 `system/media/` 中要保留的两个动画 ZIP。新版不内置动画，不自动迁入旧资源或旧 CPU 配置。
+2. 如果使用独立的 TWS Latency，先暂停自动化，关闭已开启的直切或游戏场景，确认编码恢复，再取消它在 LSPosed 中的系统蓝牙作用域。两个应用可以并存，同一时间只使用一个执行端。旧 CPU 开机控制模块也应停用。
+3. 安装 `vivo_Auxiliary-版本.apk`，在 KernelSU 中安装或覆盖 `vivo_auxiliary-版本.zip`，重启后打开应用。模块 ID 为 `vivo_auxiliary`，应用 ID 为 `io.github.chenmwawa.vivoauxiliary`。
+
+## 功能
+
+| 项目 | 初始设置 | 操作 |
+| --- | --- | --- |
+| 开机、关机动画 | 系统默认 | 各自导入、预览、应用、启停、导出和删除 |
+| 屏蔽 OTA、COTA | 分别开启 | 仅覆盖 `system/app/Updater` 和 `system/app/COTA`，不改 PackageInstaller |
+| Iris 缓存复用 | 匹配后开启 | 复用调节亮度时的 Iris HIDL 服务，未匹配时仅跳过此项 |
+| CPU 核心控制 | 无禁用配置，开机应用关闭 | 按最高频率分组，刷新状态、保存、立即应用和恢复 |
+| 蓝牙低延迟 | 不主动切换，自动化全关 | A2DP 直切、快捷磁贴和四项自动化 |
+
+### 动画与系统增强
+
+选择带根目录 `desc.txt` 的现成 Android 动画 ZIP，确认分辨率、帧率、帧数和大小，可在应用前播放缩略预览。支持按 `p`、`c`、`f` 段的帧序列、重复和停顿预览，不模拟完整系统渲染效果。应用和导出均保留 ZIP 原始字节，不制作动画或转码。关闭「使用自定义动画」可恢复系统默认并保留 ZIP；删除才会移除已保存的资源。
+
+动画、OTA、COTA 和 Iris 设置在重启后生效。配置与动画保存在 `/data/adb/vivo_auxiliary/`，独立于模块目录。`post-fs-data.sh` 和 `late-load.sh` 共用挂载前处理，按配置生成 `.replace` 和硬链接。开机和关机动画分别使用 `media/bootanimation.zip`、`media/shutanimation.zip`，无需常驻进程。
+
+Iris 补丁针对 `PD2171_A_15.3.19.0.W10`。安装时从本机 `vivo-services.jar` 复制并写入四段差异，只保留与已验证补丁结果 SHA-256 一致的文件。仓库和发行包均不含完整厂商 JAR。
+
+### CPU
+
+勾选表示**要禁用**的核心。保存配置不会更改当前状态；「保存并立即应用」按配置切换，开机自动应用在启动完成 15 秒后执行一次，不持续锁核。「清空配置并恢复」仅恢复本次启动中由此模块关闭的核心。有 `online` 节点的 CPU 均可选，CPU4 无特殊规则。能否切换由内核决定，以读回状态为准。
+
+### 蓝牙低延迟
+
+将 A2DP 耳机选为当前媒体输出。开启前记下原编码，开启后检查厂商低延迟状态和 SBC，关闭后核对原设备与原编码。通话和 LE Audio 不使用这条路径。快捷磁贴可在蓝牙页添加。
+
+- 规则：始终开启、指定应用在前台时开启、意外掉落时恢复、成为活动媒体输出时开启。按应用规则需要系统「使用情况访问」权限。手动关闭会暂停自动化，点击恢复或手动开启可继续。
+- `zygisk/arm64-v8a.so` 在 `com.android.bluetooth` 主进程中加载内嵌 DEX，通过蓝牙应用类加载器访问 `GameModeManager.mSbcLL`、`SbcLowLatancy` 和 `A2dpService`。调用厂商切换接口后结合 pending、低延迟标志和实际编码确认结果。只读取系统游戏状态，不模拟游戏场景。
+- 管理页和磁贴共用状态，通过定向有序广播通信。蓝牙进程读取规则和前台命中结果，无需 LSPosed、Shizuku 或独立 Root 服务。
+
+## 构建
+
+JDK 17+、Python 3、`aapt` 和 `zipalign` 需在 PATH 中。设置以下环境变量，然后在仓库根目录执行 `python3 build.py`。
+
+| 环境变量 | 内容 |
+| --- | --- |
+| `ANDROID_JAR` | SDK 35 的 `android.jar` |
+| `RES_JAR` | 可选，供 `aapt` 打包资源，默认同上；本次使用 SDK 34 |
+| `D8_JAR` | 含 D8 的 R8 JAR，本次使用 8.7.18 |
+| `APK_SIGNER` | `apksigner.jar` |
+| `CXX` | Android ARM64 C++ 编译器，例如 NDK 的 `aarch64-linux-android34-clang++` |
+| `APK_KEYSTORE`、`APK_PASS_FILE` | 自备的单条目密钥库和口令文件路径，保存在仓库外，覆盖升级需使用同一签名 |
+
+版本来自 `module/module.prop`。构建先运行蓝牙策略与动画 ZIP 时间线测试，再生成管理 APK 和内嵌蓝牙 DEX 的模块 ZIP，产物在 `dist/`。`build/` 每次重新生成。
+
+## 来源
+
+- 模块作者：ChatGPT。动画和 CPU 功能源自 Chenmw 的 `custom_boot_shutdown_animation` 与 `chenmw_cpu4`，更新屏蔽和 Iris 源自 Operit 的 `vivo_ota_cota_block` 与 `iris_hidl_cache`。
+- 蓝牙逻辑、磁贴及原生界面基于 [TWS Latency v0.3.0](https://github.com/CHENMWawa/tws-latency/tree/v0.3.0) 修改，保留 [Apache-2.0 许可](LICENSE-TWS.txt) 与[修改声明](NOTICE.txt)。
+- [Zygisk API v4](https://github.com/topjohnwu/zygisk-module-sample/tree/7bb941ac8edfcffd1d23761e401c45ca95409dc1) 头文件保留原作者声明及许可。
