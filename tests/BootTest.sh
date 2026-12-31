@@ -6,17 +6,22 @@ trap 'rm -rf "$T"' EXIT
 export T
 M=$T/module D=$T/data S=$T/cpu
 mkdir "$M" "$S"
+mkdir -p "$T/root/system/lib" "$T/root/vendor/lib"
+echo system-lib > "$T/root/system/lib/liboemcrypto.so"
+echo vendor-lib > "$T/root/vendor/lib/liboemcrypto.so"
 for src in "${1:-module}"/*.sh; do
     dest=$M/${src##*/}
     sed -e 's@/data/adb/vivo_auxiliary@"$T/data"@g' -e 's@/sys/devices/system/cpu@"$T/cpu"@g' \
         -e 's@/dev/vivo_auxiliary_cpu@"$T/state"@g' -e 's@/system/bin/getprop @cat "$T"/@g' \
         -e 's@/system/framework/vivo-services.jar@"$T/stock.jar"@g' \
+        -e 's@^DRM_ROOT=$@DRM_ROOT="$T/root"@' \
         -e 's@^sleep 15$@sh "$T/delay"@' "$src" > "$dest"
     sh -n "$dest"
 done
 grep -Fxq 'DATA="$T/data"' "$M/control.sh"
 grep -Fxq 'CPU="$T/cpu"' "$M/control.sh"
 grep -Fxq 'STATE="$T/state"' "$M/control.sh"
+grep -Fxq 'DRM_ROOT="$T/root"' "$M/drm.sh"
 for n in 4 6 7; do mkdir "$S/cpu$n"; echo 1 > "$S/cpu$n/online"; done
 echo 4,6-7 > "$S/online"; cp "$S/online" "$S/present"
 ctl() { sh "$M/control.sh" "$@" >/dev/null; }
@@ -25,12 +30,12 @@ core() { test "$(cat "$S/cpu$1/online")" = "$2"; }
 mounts() { sh "$M/late-load.sh"; sh "$M/post-fs-data.sh"; }
 
 # Resources alone do not activate their switches.
-mkdir -p "$D/media" "$D/window"
-touch "$M/iris.jar" "$D/media/bootanimation.zip" "$D/media/shutanimation.zip" "$D/window/info"
+mkdir -p "$D/media" "$D/window" "$D/drm"
+touch "$M/iris.jar" "$D/media/bootanimation.zip" "$D/media/shutanimation.zip" "$D/window/info" "$D/drm/info"
 touch "$T/stock.jar"
 sha256sum "$T/stock.jar" | cut -d' ' -f1 > "$M/iris.sha256"
 mounts; boot
-test ! -d "$M/system"; test ! -e "$T/state"
+test ! -d "$M/system"; test ! -e "$T/state"; test ! -e "$M/system/lib/liboemcrypto.so"
 ctl set block_cota 1; mounts
 test -f "$M/system/app/COTA/.replace"; test ! -d "$M/system/app/Updater"
 ctl set block_cota 0; mounts; test ! -d "$M/system/app/COTA"
@@ -38,6 +43,27 @@ ctl migrate-defaults "$M"; mounts
 test -f "$M/system/app/Updater/.replace"; test ! -d "$M/system/app/COTA"
 test -f "$M/system/framework/vivo-services.jar"; test -f "$M/system/media/bootanimation.zip"
 echo 'PASS opt-in mounts, independent switches and migration'
+
+# DRM data pack enables only the recorded libraries and clears on mismatch.
+H1=$(sha256sum "$T/root/system/lib/liboemcrypto.so"); H1=${H1%% *}
+H3=$(sha256sum "$T/root/vendor/lib/liboemcrypto.so"); H3=${H3%% *}
+ctl drm-put "$H1" - "$H3" -
+mounts
+test -f "$M/system/lib/liboemcrypto.so"; test ! -s "$M/system/lib/liboemcrypto.so"
+test -f "$M/system/vendor/lib/liboemcrypto.so"; test ! -s "$M/system/vendor/lib/liboemcrypto.so"
+test ! -d "$M/system/lib64"; test ! -d "$M/system/vendor/lib64"
+sh "$M/control.sh" home | grep -qx 'drm_ready=1'
+ctl set drm_disable 0; mounts
+test ! -e "$M/system/lib/liboemcrypto.so"; test ! -d "$M/system/lib"; test ! -d "$M/system/vendor"
+ctl set drm_disable 1; mounts
+test -f "$M/system/vendor/lib/liboemcrypto.so"
+echo changed > "$T/root/vendor/lib/liboemcrypto.so"; mounts
+test ! -e "$M/system/lib/liboemcrypto.so"; test ! -e "$M/system/vendor/lib/liboemcrypto.so"
+test -f "$D/drm/stale"
+ctl drm-delete
+test ! -e "$D/drm/info"; test ! -e "$D/drm/stale"
+if sh "$M/control.sh" home | grep -qx 'drm_ready=1'; then false; fi
+echo 'PASS DRM pack hash check, selective masks, disable, stale and delete'
 
 # The old callback wakes while Android is starting, or even after a fast restart.
 ctl cpu-save 1 7; core 7 1

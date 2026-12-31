@@ -16,7 +16,7 @@ public final class MainActivity extends Screen {
     private boolean about;
     private View home, aboutPage;
     private Button homeNav, aboutNav, connect;
-    private TextView boot, shut, cpu, bluetooth, window;
+    private TextView boot, shut, cpu, bluetooth, window, drm;
     private Switch ota, cota, iris;
     private AlertDialog confirmation;
     private final Runnable observer = () -> bluetooth.setText(backend.state().state.title);
@@ -36,6 +36,7 @@ public final class MainActivity extends Screen {
         cota = toggle(system, "屏蔽 COTA 更新"); divider(system);
         iris = toggle(system, "Iris 缓存复用"); divider(system);
         window = item(system,"窗口截图限制",() -> startActivity(new Intent(this, WindowActivity.class)));
+        drm = item(system,"DRM 限制",() -> startActivity(new Intent(this, DrmActivity.class)));
         connect = wide(system, "读取模块配置", this::load);
         section(main, "硬件控制");
         LinearLayout hardware = card(main);
@@ -69,7 +70,7 @@ public final class MainActivity extends Screen {
         credits.addView(text("蓝牙低延迟 · TWS Latency", 16, ink, true));
         link(credits, "tws-latency");
         credits.addView(text("基于 v0.3.0 · Apache-2.0", 13, muted, false));
-        TextView upstream = text("窗口功能启发 · BlassGO\nhttps://github.com/BlassGO/Android-FlagSecure-Disabler",14,ink,false);
+        TextView upstream = text("窗口与 DRM 功能 · BlassGO\nhttps://github.com/BlassGO/Android-FlagSecure-Disabler",14,ink,false);
         upstream.setPadding(0,dp(14),0,0); upstream.setLinkTextColor(accent);
         Linkify.addLinks(upstream,Linkify.WEB_URLS); credits.addView(upstream);
         LinearLayout nav = new LinearLayout(this); nav.setBackgroundColor(surface);
@@ -116,6 +117,7 @@ public final class MainActivity extends Screen {
     private void show(Map<String,String> values) {
         boot.setText(animationStatus(values,"boot")); shut.setText(animationStatus(values,"shut"));
         window.setText(WindowActivity.summary(values));
+        drm.setText(DrmActivity.summary(values));
         cpu.setText(count(values.get("online")) + " / " + count(values.get("present")) + " 在线");
         bind(ota,"block_ota",values); bind(cota,"block_cota",values);
         bind(iris,"iris_cache",values);

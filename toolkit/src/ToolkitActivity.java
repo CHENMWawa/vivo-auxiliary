@@ -9,9 +9,11 @@ import java.io.*;
 import java.nio.file.Files;
 
 public final class ToolkitActivity extends Screen {
-    private Button inspect, export;
-    private TextView status, detail;
+    private static final int EXPORT_WINDOW=1, EXPORT_DRM=2;
+    private Button inspect, drmInspect, export, drmExport;
+    private TextView status, detail, drmStatus, drmDetail;
     private WindowPlan plan;
+    private DrmPlan drm;
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout panel=content("Auxiliary Toolkit");
@@ -26,19 +28,44 @@ public final class ToolkitActivity extends Screen {
         detail.setPadding(0,dp(8),0,0); source.addView(detail);
         export=wide(source,"导出 Auxiliary 数据包",() -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                .putExtra(Intent.EXTRA_TITLE,"Window-"+plan.source().substring(0,8)+".vap.zip"),1));
-        status.setPadding(0,dp(16),0,0); display(null,"","");
-        if (state!=null && state.containsKey("plan")) {
-            try { display(WindowPlan.read(new ByteArrayInputStream(state.getByteArray("plan"))),"已匹配",state.getString("source")); }
-            catch (IOException ignored) {}
+                .putExtra(Intent.EXTRA_TITLE,"Window-"+plan.source().substring(0,8)+".vap.zip"),EXPORT_WINDOW));
+        status.setPadding(0,dp(16),0,0);
+        LinearLayout drmCard=card(panel);
+        drmCard.addView(text("DRM 限制",21,ink,true));
+        TextView drmPath=text("liboemcrypto.so",14,muted,false);
+        drmPath.setPadding(0,dp(5),0,dp(10)); drmCard.addView(drmPath);
+        drmInspect=wide(drmCard,"扫描并分析",this::inspectDrm); style(drmInspect,accent,onAccent);
+        drmStatus=text("",16,ink,true); drmCard.addView(drmStatus);
+        drmDetail=text("",13,muted,false); drmDetail.setTypeface(Typeface.MONOSPACE); drmDetail.setTextIsSelectable(true);
+        drmDetail.setPadding(0,dp(8),0,0); drmCard.addView(drmDetail);
+        drmExport=wide(drmCard,"导出 Auxiliary 数据包",() -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
+                .putExtra(Intent.EXTRA_TITLE,"Drm-"+drm.id()+".vap.zip"),EXPORT_DRM));
+        drmStatus.setPadding(0,dp(16),0,0);
+        display(null,"",""); displayDrm(null,"","");
+        if (state!=null) {
+            if (state.containsKey("plan")) {
+                try { display(WindowPlan.read(new ByteArrayInputStream(state.getByteArray("plan"))),"已匹配",state.getString("source")); }
+                catch (IOException ignored) {}
+            }
+            if (state.containsKey("drm")) {
+                try { displayDrm(DrmPlan.read(new ByteArrayInputStream(state.getByteArray("drm"))),"已匹配",state.getString("drmDetail")); }
+                catch (IOException ignored) {}
+            }
         }
-        TextView credit=text("Toolkit "+appVersion()+"  ·  致谢 BlassGO",13,muted,false); panel.addView(credit);
+        TextView credit=text("Toolkit "+appVersion()+"  ·  窗口与 DRM 致谢 BlassGO",13,muted,false); panel.addView(credit);
     }
     private void display(WindowPlan value,String message,String body) {
         plan=value; inspect.setEnabled(true);
         status.setText(message); status.setVisibility(message.isEmpty()? View.GONE:View.VISIBLE);
         detail.setText(body); detail.setVisibility(body.isEmpty()? View.GONE:View.VISIBLE);
         export.setVisibility(plan==null? View.GONE:View.VISIBLE);
+    }
+    private void displayDrm(DrmPlan value,String message,String body) {
+        drm=value; drmInspect.setEnabled(true);
+        drmStatus.setText(message); drmStatus.setVisibility(message.isEmpty()? View.GONE:View.VISIBLE);
+        drmDetail.setText(body); drmDetail.setVisibility(body.isEmpty()? View.GONE:View.VISIBLE);
+        drmExport.setVisibility(drm==null? View.GONE:View.VISIBLE);
     }
     private void inspect() {
         display(null,"分析中…",""); inspect.setEnabled(false);
@@ -50,24 +77,48 @@ public final class ToolkitActivity extends Screen {
             else display(result.plan(),"已匹配",result.source()+"\n\nSHA-256  "+result.plan().source().substring(0,16)+"…");
         }, () -> display(null,"无法读取系统框架",""));
     }
+    private void inspectDrm() {
+        displayDrm(null,"分析中…",""); drmInspect.setEnabled(false);
+        async(() -> {
+            try { return DrmScanner.inspect(); }
+            catch (IOException error) { return new DrmScanner.Analysis(null,error.getMessage()==null ? "无法读取 DRM 库" : error.getMessage()); }
+        }, result -> {
+            if (result.plan()==null) displayDrm(null,"无法生成数据包",result.source());
+            else displayDrm(result.plan(),"已匹配",result.source()+"\n\nSHA-256  "+result.plan().first().substring(0,16)+"…");
+        }, () -> displayDrm(null,"无法读取 DRM 库",""));
+    }
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        if (plan==null) return;
-        try {
+        if (plan!=null) try {
             var out=new ByteArrayOutputStream(); plan.write(out);
             state.putByteArray("plan",out.toByteArray()); state.putString("source",detail.getText().toString());
         } catch (IOException ignored) {}
+        if (drm!=null) try {
+            var out=new ByteArrayOutputStream(); drm.write(out);
+            state.putByteArray("drm",out.toByteArray()); state.putString("drmDetail",drmDetail.getText().toString());
+        } catch (IOException ignored) {}
     }
-    @Override protected void onActivityResult(int code,int result,Intent data) {
-        super.onActivityResult(code,result,data);
-        if (result!=RESULT_OK || plan==null) return;
-        WindowPlan selected=plan;
-        async(() -> {
-            try (var out=getContentResolver().openOutputStream(data.getData(),"wt")) {
-                if (out==null) throw new IOException();
-                selected.write(out);
-            }
-            return true;
-        }, ok -> toast("已导出"),() -> toast("导出失败"));
+    @Override protected void onActivityResult(int request,int result,Intent data) {
+        super.onActivityResult(request,result,data);
+        if (result!=RESULT_OK) return;
+        if (request==EXPORT_WINDOW && plan!=null) {
+            WindowPlan selected=plan;
+            async(() -> {
+                try (var out=getContentResolver().openOutputStream(data.getData(),"wt")) {
+                    if (out==null) throw new IOException();
+                    selected.write(out);
+                }
+                return true;
+            }, ok -> toast("已导出"),() -> toast("导出失败"));
+        } else if (request==EXPORT_DRM && drm!=null) {
+            DrmPlan selected=drm;
+            async(() -> {
+                try (var out=getContentResolver().openOutputStream(data.getData(),"wt")) {
+                    if (out==null) throw new IOException();
+                    selected.write(out);
+                }
+                return true;
+            }, ok -> toast("已导出"),() -> toast("导出失败"));
+        }
     }
 }

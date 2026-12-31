@@ -76,10 +76,10 @@ def application(target, name, code, label, *sources):
 
 
 checks = compile_java('tests', *shared, *framework, Path('app/src/AnimationZip.java'), *Path('tests').glob('*.java'))
-for test in ('DirectPolicyTest', 'AnimationZipTest', 'WindowPlanTest'):
+for test in ('DirectPolicyTest', 'AnimationZipTest', 'WindowPlanTest', 'DrmPlanTest'):
     cmd('java', '-cp', checks, package + '.' + test)
 application('app', 'vivo_Auxiliary', prop['versionCode'], version, *shared)
-application('toolkit', 'vivo_Auxiliary_Toolkit', '10000', 'v1.0.0', Path('app/src/Screen.java'))
+application('toolkit', 'vivo_Auxiliary_Toolkit', '10100', 'v1.1.0', Path('app/src/Screen.java'))
 payload = dex('bluetooth', *shared, *sorted(Path('bluetooth').glob('*.java'))).read_bytes()
 (build / 'bluetooth.inc').write_text('alignas(4) static const unsigned char dex[] = {' +
                                      ','.join(map(str, payload)) + '};\n')

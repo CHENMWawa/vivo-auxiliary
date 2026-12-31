@@ -40,3 +40,5 @@ link_file shut_animation "$DATA/media/shutanimation.zip" media/shutanimation.zip
 
 . "$MOD/window.sh"
 window_mount
+. "$MOD/drm.sh"
+drm_mount

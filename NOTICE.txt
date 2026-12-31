@@ -18,9 +18,10 @@ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
-Window controls: thanks to BlassGO for Android FlagSecure Disabler, the
-inspiration for this feature. Toolkit and its DEX recipe are independently
-implemented; the upstream installer and patched frameworks are not included.
+Window and DRM controls: thanks to BlassGO for Android FlagSecure Disabler,
+which inspired the window feature and provides the DRM-disabling approach.
+Toolkit, its DEX recipe and data packs are independently implemented; the
+upstream installer, patched frameworks and vendor libraries are not included.
 https://github.com/BlassGO/Android-FlagSecure-Disabler
 Android Open Source Project: WindowManager and the Dalvik executable format.
 https://source.android.com/docs/core/runtime/dex-format
