@@ -15,11 +15,13 @@
 
 ## 功能
 
+**全新安装时所有功能默认关闭。** 仅在用户开启开关或确认应用资源后生效。重启保留选择。覆盖安装会保留已有配置；从 pre.2 及更早版本升级时，安装脚本会把旧版默认开启的项目记入配置，已有开关值优先。
+
 | 项目 | 初始设置 | 操作 |
 | --- | --- | --- |
 | 开机、关机动画 | 系统默认 | 各自导入、预览、应用、启停、导出和删除 |
-| 屏蔽 OTA、COTA | 分别开启 | 仅覆盖 `system/app/Updater` 和 `system/app/COTA`，不改 PackageInstaller |
-| Iris 缓存复用 | 匹配后开启 | 复用调节亮度时的 Iris HIDL 服务，未匹配时仅跳过此项 |
+| 屏蔽 OTA、COTA | 分别关闭 | 仅覆盖 `system/app/Updater` 和 `system/app/COTA`，不改 PackageInstaller |
+| Iris 缓存复用 | 关闭 | 复用调节亮度时的 Iris HIDL 服务，未匹配时仅跳过此项 |
 | 窗口截图限制 | 未导入、默认关闭 | Toolkit 离线分析，管理应用导入后可启停、删除 |
 | CPU 核心控制 | 无禁用配置，开机应用关闭 | 按最高频率分组，刷新状态、保存、立即应用和恢复 |
 | 蓝牙低延迟 | 不主动切换，自动化全关 | A2DP 直切、快捷磁贴和四项自动化 |
@@ -29,6 +31,8 @@
 选择带根目录 `desc.txt` 的现成 Android 动画 ZIP，确认分辨率、帧率、帧数和大小，可在应用前播放缩略预览。支持按 `p`、`c`、`f` 段的帧序列、重复和停顿预览，不模拟完整系统渲染效果。应用和导出均保留 ZIP 原始字节，不制作动画或转码。关闭「使用自定义动画」可恢复系统默认并保留 ZIP；删除才会移除已保存的资源。
 
 动画、OTA、COTA 和 Iris 设置在重启后生效。配置与动画保存在 `/data/adb/vivo_auxiliary/`，独立于模块目录。`post-fs-data.sh` 和 `late-load.sh` 共用挂载前处理，按配置生成 `.replace` 和硬链接。开机和关机动画分别使用 `media/bootanimation.zip`、`media/shutanimation.zip`，无需常驻进程。
+
+OTA 与 COTA 屏蔽不检查机型。挂载组件需要在系统扫描应用前让 `/system/app/Updater` 和 `/system/app/COTA` 变为空目录。其他安装路径、独立的更新入口或 `/data/app` 中的更新副本不在这两条规则内。
 
 Iris 补丁针对 `PD2171_A_15.3.19.0.W10`。安装时从本机 `vivo-services.jar` 复制并写入四段差异，只保留与已验证补丁结果 SHA-256 一致的文件。仓库和发行包均不含完整厂商 JAR。
 
@@ -46,7 +50,9 @@ Toolkit 是专用 DEX 分析工具，不是通用 Java 反编译器。它只还�
 
 ### CPU
 
-勾选表示**要禁用**的核心。保存配置不会更改当前状态；「保存并立即应用」按配置切换，开机自动应用在启动完成 15 秒后执行一次，不持续锁核。「清空配置并恢复」仅恢复本次启动中由此模块关闭的核心。有 `online` 节点的 CPU 均可选，CPU4 无特殊规则。能否切换由内核决定，以读回状态为准。
+勾选表示**要禁用**的核心。保存配置不会更改当前状态；「保存并立即应用」按配置切换。开启「开机自动应用」后，在 Android 启动完成 15 秒后执行一次，不持续锁核。若 KernelSU 在等待期间触发软重启，上一轮回调作废，新一轮启动完成后重新计时。最近一次开机应用的目标、失败项和执行后在线列表记录在 `/dev/vivo_auxiliary_cpu.log`。
+
+「清空配置并恢复」仅恢复本次启动中由此模块关闭的核心。有 `online` 节点的 CPU 均可选，CPU4 无特殊规则。能否切换由内核决定，以读回状态为准。
 
 ### 蓝牙低延迟
 
@@ -69,7 +75,7 @@ JDK 17+、Python 3、`aapt` 和 `zipalign` 需在 PATH 中。设置以下环境�
 | `CXX` | Android ARM64 C++ 编译器，例如 NDK 的 `aarch64-linux-android34-clang++` |
 | `APK_KEYSTORE`、`APK_PASS_FILE` | 自备的单条目密钥库和口令文件路径，保存在仓库外，覆盖升级需使用同一签名 |
 
-主版本来自 `module/module.prop`，Toolkit 独立版本在 `build.py`。构建运行蓝牙策略、动画 ZIP 时间线和 VAP 读写测试，再生成管理 APK、Toolkit APK 和内嵌蓝牙 DEX 的模块 ZIP，产物在 `dist/`。`build/` 每次重新生成。
+主版本来自 `module/module.prop`，Toolkit 独立版本在 `build.py`。构建运行蓝牙策略、动画 ZIP 时间线和 VAP 读写测试，再生成管理 APK、Toolkit APK 和内嵌蓝牙 DEX 的模块 ZIP，产物在 `dist/`。`build/` 每次重新生成。另可在仓库根目录执行 `sh tests/BootTest.sh`（需 `flock`），用临时文件模拟开关、CPU 节点和 Android 启动时序。
 
 ## 来源
 

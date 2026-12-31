@@ -4,8 +4,7 @@ MOD=${0%/*}
 DATA=/data/adb/vivo_auxiliary
 SYS=$MOD/system
 
-# An absent option uses its default: block updates, enable Iris, use imported media.
-enabled() { ! grep -qx "$1=0" "$DATA/config" 2>/dev/null; }
+enabled() { grep -qx "$1=1" "$DATA/config" 2>/dev/null; }
 block() {
     local dir="$SYS/app/$2"
     if enabled "$1"; then

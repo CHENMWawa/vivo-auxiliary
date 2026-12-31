@@ -65,6 +65,14 @@ apply_cpu() {
 
 case "$1" in
     home) summary;;
+    migrate-defaults)
+        inherit() { grep -q "^$1=" config 2>/dev/null || option "$1" 1; }
+        inherit block_ota
+        inherit block_cota
+        if [ -f "$2/iris.jar" ] || [ -f "$2/system/framework/vivo-services.jar" ]; then inherit iris_cache; fi
+        for slot in boot shut; do
+            if [ -f "media/${slot}animation.zip" ]; then inherit "${slot}_animation"; fi
+        done;;
     set) option "$2" "$3"; summary;;
     window-put) window_put "$2" "$3"; option window_capture 1;;
     window-delete)
@@ -99,9 +107,17 @@ case "$1" in
         cpu_info;;
     cpu-restore) rm -f cpu.conf; apply_cpu ''; cpu_info;;
     cpu-boot)
-        # Late-load and soft reboot can both deliver boot-completed in one kernel boot.
-        if [ ! -e "$STATE.log" ] && grep -qx 'boot=1' cpu.conf 2>/dev/null; then
-            apply_cpu "$(sed -n 's/^off=//p' cpu.conf)" > "$STATE.log"
-        fi;;
+        # KernelSU late-load can precede a soft reboot. Only apply once per Android start.
+        [ "$(/system/bin/getprop sys.boot_completed)" = 1 ] || exit 0
+        [ "$(/system/bin/getprop sys.system_server.start_count)" = "$2" ] || exit 0
+        grep -qx 'boot=1' cpu.conf 2>/dev/null || exit 0
+        grep -qx "start_count=$2" "$STATE.log" 2>/dev/null && exit 0
+        off=$(sed -n 's/^off=//p' cpu.conf)
+        {
+            echo "off=$off"
+            apply_cpu "$off"
+            echo "online=$(cat "$CPU/online")"
+            echo "start_count=$2"
+        } > "$STATE.log";;
     *) exit 2;;
 esac

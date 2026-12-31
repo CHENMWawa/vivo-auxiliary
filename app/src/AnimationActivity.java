@@ -56,7 +56,7 @@ public final class AnimationActivity extends Screen {
             var values = Module.options("home");
             if (!values.containsKey(slot+"_file")) return null;
             try (var out = new FileOutputStream(stored)) { Module.transfer("media-read "+slot,null,out); }
-            return new Clip(stored,!"0".equals(values.get(slot+"_animation")));
+            return new Clip(stored,"1".equals(values.get(slot+"_animation")));
         }, clip -> { saved = clip; enabled = clip != null && clip.enabled; render(); },
             () -> status.setText("无法读取动画"));
     }

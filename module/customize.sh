@@ -20,3 +20,9 @@ if ! make_iris; then
     rm -f "$MODPATH/iris.jar"
     ui_print '- Iris：当前框架未匹配，跳过此项'
 fi
+
+# Before pre.3, missing switches meant on. Only migrate an installed legacy module.
+OLD=/data/adb/modules/vivo_auxiliary
+if grep -Eq '^versionCode=(10000|10901|11901|11902)$' "$OLD/module.prop" 2>/dev/null; then
+    sh "$MODPATH/control.sh" migrate-defaults "$OLD" || abort '! 无法迁移旧版设置'
+fi

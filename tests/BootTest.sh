@@ -1,0 +1,66 @@
+#!/bin/sh
+# Run from the project root with BusyBox ash. No real sysfs, properties or mounts.
+set -eu
+T=$(mktemp -d "${TMPDIR:-/tmp}/va-boot.XXXXXX")
+trap 'rm -rf "$T"' EXIT
+export T
+M=$T/module D=$T/data S=$T/cpu
+mkdir "$M" "$S"
+for src in "${1:-module}"/*.sh; do
+    dest=$M/${src##*/}
+    sed -e 's@/data/adb/vivo_auxiliary@"$T/data"@g' -e 's@/sys/devices/system/cpu@"$T/cpu"@g' \
+        -e 's@/dev/vivo_auxiliary_cpu@"$T/state"@g' -e 's@/system/bin/getprop @cat "$T"/@g' \
+        -e 's@^sleep 15$@sh "$T/delay"@' "$src" > "$dest"
+    sh -n "$dest"
+done
+grep -Fxq 'DATA="$T/data"' "$M/control.sh"
+grep -Fxq 'CPU="$T/cpu"' "$M/control.sh"
+grep -Fxq 'STATE="$T/state"' "$M/control.sh"
+for n in 4 6 7; do mkdir "$S/cpu$n"; echo 1 > "$S/cpu$n/online"; done
+echo 4,6-7 > "$S/online"; cp "$S/online" "$S/present"
+ctl() { sh "$M/control.sh" "$@" >/dev/null; }
+boot() { sh "$M/boot-completed.sh"; }
+core() { test "$(cat "$S/cpu$1/online")" = "$2"; }
+mounts() { sh "$M/late-load.sh"; sh "$M/post-fs-data.sh"; }
+
+# Resources alone do not activate their switches.
+mkdir -p "$D/media" "$D/window"
+touch "$M/iris.jar" "$D/media/bootanimation.zip" "$D/media/shutanimation.zip" "$D/window/info"
+mounts; boot
+test ! -d "$M/system"; test ! -e "$T/state"
+ctl set block_cota 1; mounts
+test -f "$M/system/app/COTA/.replace"; test ! -d "$M/system/app/Updater"
+ctl set block_cota 0; mounts; test ! -d "$M/system/app/COTA"
+ctl migrate-defaults "$M"; mounts
+test -f "$M/system/app/Updater/.replace"; test ! -d "$M/system/app/COTA"
+test -f "$M/system/framework/vivo-services.jar"; test -f "$M/system/media/bootanimation.zip"
+echo 'PASS opt-in mounts, independent switches and migration'
+
+# The old callback wakes while Android is starting, or even after a fast restart.
+ctl cpu-save 1 7; core 7 1
+echo 1 > "$T/sys.boot_completed"; echo 1 > "$T/sys.system_server.start_count"
+echo 'echo 0 > "$T/sys.boot_completed"' > "$T/delay"
+boot; core 7 1; test ! -e "$T/state.log"
+echo 1 > "$T/sys.boot_completed"
+echo 'echo 2 > "$T/sys.system_server.start_count"' > "$T/delay"
+boot; core 7 1; test ! -e "$T/state.log"
+: > "$T/delay"
+boot; core 7 0; grep -qx 'start_count=2' "$T/state.log"
+echo 1 > "$S/cpu7/online"
+boot; core 7 1
+echo 3 > "$T/sys.system_server.start_count"
+boot; core 7 0
+ctl cpu-restore; core 7 1
+echo 'PASS interrupted and fast soft reboot, duplicate callback, subsequent Android start'
+
+# Re-read user choices after the delay, without holding the configuration lock.
+ctl cpu-save 1 4; echo 4 > "$T/sys.system_server.start_count"
+echo 'sh "$T/module/control.sh" cpu-save 0 4 >/dev/null' > "$T/delay"
+boot; core 4 1
+ctl cpu-save 1 7
+echo 'sh "$T/module/control.sh" cpu-save 1 4 >/dev/null' > "$T/delay"
+boot; core 4 0; core 7 1
+echo 0 > "$S/cpu6/online"
+ctl cpu-apply 0 6 7; core 4 1; core 6 0; core 7 0
+ctl cpu-restore; core 6 0; core 7 1; test ! -e "$D/cpu.conf"
+echo 'PASS re-read switches, CPU4, manual apply and selective restore'

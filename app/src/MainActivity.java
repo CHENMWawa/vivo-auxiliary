@@ -125,11 +125,11 @@ public final class MainActivity extends Screen {
     }
     private String animationStatus(Map<String,String> v, String slot) {
         if (!v.containsKey(slot + "_file")) return "系统默认";
-        return "0".equals(v.get(slot + "_animation")) ? "已停用" : "自定义";
+        return "1".equals(v.get(slot + "_animation")) ? "自定义" : "已停用";
     }
     private void bind(Switch control, String key, Map<String,String> values, boolean available) {
         control.setOnCheckedChangeListener(null);
-        control.setChecked(available && !"0".equals(values.get(key)));
+        control.setChecked(available && "1".equals(values.get(key)));
         control.setEnabled(available);
         control.setOnCheckedChangeListener((b,checked) -> {
             lock();

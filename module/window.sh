@@ -48,7 +48,7 @@ window_prepare() {
 }
 window_mount() {
     local target="$SYS/framework/services.jar" oat="$SYS/framework/oat/arm64"
-    if [ -f "$WINDOW/info" ] && grep -qx 'window_capture=1' "$DATA/config" && ! window_conflict; then
+    if [ -f "$WINDOW/info" ] && enabled window_capture && ! window_conflict; then
         if window_valid && window_prepare; then
             rm -f "$WINDOW/stale"
             return 0
