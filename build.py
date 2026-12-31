@@ -87,10 +87,12 @@ so = build / 'arm64-v8a.so'
 cmd(env['CXX'], '-std=c++17', '-Os', '-fPIC', '-shared', '-fno-exceptions', '-fno-rtti',
     '-fvisibility=hidden', '-fno-threadsafe-statics', '-nostdlib++', '-Wl,-z,defs,-z,max-page-size=16384',
     '-s', '-Ibuild', 'native/module.cpp', '-o', so)
+iris = dex('iris', Path('iris/IrisPatch.java'))
 output = dist / f"{prop['id']}-{version}.zip"
 with ZipFile(output, 'w') as archive:
     for path in [module / 'module.prop', *sorted(module.glob('*.sh'))]:
         put(archive, path, path.name)
+    put(archive, iris, 'iris.dex')
     put(archive, so, 'zygisk/arm64-v8a.so')
     for path in licenses:
         put(archive, path, path.name)

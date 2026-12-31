@@ -10,6 +10,7 @@ for src in "${1:-module}"/*.sh; do
     dest=$M/${src##*/}
     sed -e 's@/data/adb/vivo_auxiliary@"$T/data"@g' -e 's@/sys/devices/system/cpu@"$T/cpu"@g' \
         -e 's@/dev/vivo_auxiliary_cpu@"$T/state"@g' -e 's@/system/bin/getprop @cat "$T"/@g' \
+        -e 's@/system/framework/vivo-services.jar@"$T/stock.jar"@g' \
         -e 's@^sleep 15$@sh "$T/delay"@' "$src" > "$dest"
     sh -n "$dest"
 done
@@ -26,6 +27,8 @@ mounts() { sh "$M/late-load.sh"; sh "$M/post-fs-data.sh"; }
 # Resources alone do not activate their switches.
 mkdir -p "$D/media" "$D/window"
 touch "$M/iris.jar" "$D/media/bootanimation.zip" "$D/media/shutanimation.zip" "$D/window/info"
+touch "$T/stock.jar"
+sha256sum "$T/stock.jar" | cut -d' ' -f1 > "$M/iris.sha256"
 mounts; boot
 test ! -d "$M/system"; test ! -e "$T/state"
 ctl set block_cota 1; mounts

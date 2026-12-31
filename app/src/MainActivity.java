@@ -2,7 +2,9 @@
 // Native navigation adapted from TWS Latency v0.3.0 for vivo Auxiliary.
 package io.github.chenmwawa.vivoauxiliary;
 
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.os.CountDownTimer;
 import android.os.Bundle;
 import android.text.util.Linkify;
 import android.view.View;
@@ -16,6 +18,7 @@ public final class MainActivity extends Screen {
     private Button homeNav, aboutNav, connect;
     private TextView boot, shut, cpu, bluetooth, window;
     private Switch ota, cota, iris;
+    private AlertDialog confirmation;
     private final Runnable observer = () -> bluetooth.setText(backend.state().state.title);
 
     @Override protected void onCreate(Bundle saved) {
@@ -95,7 +98,10 @@ public final class MainActivity extends Screen {
         backend.observe(observer); observer.run(); backend.refresh();
         load();
     }
-    @Override protected void onPause() { backend.remove(observer); super.onPause(); }
+    @Override protected void onPause() {
+        if (confirmation != null) confirmation.dismiss();
+        backend.remove(observer); super.onPause();
+    }
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putBoolean("about",about); super.onSaveInstanceState(out);
     }
@@ -111,9 +117,8 @@ public final class MainActivity extends Screen {
         boot.setText(animationStatus(values,"boot")); shut.setText(animationStatus(values,"shut"));
         window.setText(WindowActivity.summary(values));
         cpu.setText(count(values.get("online")) + " / " + count(values.get("present")) + " 在线");
-        bind(ota,"block_ota",values,true); bind(cota,"block_cota",values,true);
-        bind(iris,"iris_cache",values,values.containsKey("iris_ready"));
-        iris.setText(iris.isEnabled() ? "" : "未匹配  ");
+        bind(ota,"block_ota",values); bind(cota,"block_cota",values);
+        bind(iris,"iris_cache",values);
     }
     private static int count(String range) {
         int n = 0;
@@ -127,15 +132,53 @@ public final class MainActivity extends Screen {
         if (!v.containsKey(slot + "_file")) return "系统默认";
         return "1".equals(v.get(slot + "_animation")) ? "自定义" : "已停用";
     }
-    private void bind(Switch control, String key, Map<String,String> values, boolean available) {
+    private void bind(Switch control, String key, Map<String,String> values) {
         control.setOnCheckedChangeListener(null);
-        control.setChecked(available && "1".equals(values.get(key)));
-        control.setEnabled(available);
-        control.setOnCheckedChangeListener((b,checked) -> {
-            lock();
-            async(() -> Module.options("set " + key + (checked ? " 1" : " 0")), result -> {
-                show(result); toast("已保存，重启生效");
-            }, () -> { show(values); toast("保存失败"); });
+        control.setChecked("1".equals(values.get(key)) && (control != iris || values.containsKey("iris_ready")));
+        control.setEnabled(true);
+        control.setOnCheckedChangeListener((button,checked) -> {
+            if (!checked) { save(key,false,values); return; }
+            bind(control,key,values);
+            confirm(control, values.containsKey("iris_ready"), () -> save(key,true,values));
         });
+    }
+    private void save(String key, boolean on, Map<String,String> values) {
+        lock();
+        async(() -> Module.options("set " + key + (on ? " 1" : " 0")), result -> {
+            show(result); toast("已保存，重启生效");
+        }, () -> { show(values); toast("保存失败"); });
+    }
+    private void confirm(Switch control, boolean irisReady, Runnable enable) {
+        boolean cache = control == iris;
+        String update = control == ota ? "OTA" : "COTA";
+        String title = cache ? "开启 Iris 缓存复用？" : "屏蔽 " + update + " 更新？";
+        String message = cache
+                ? "原理与目的\n系统调节亮度时会获取 Pixelworks Iris 显示服务。此功能通过挂载本机 vivo-services.jar 的修改副本，调整 getService() 的查找顺序：已有 HIDL 服务引用时直接复用，避免反复查询 AIDL 服务。没有缓存时仍按原流程查找。"
+                + "\n\n验证范围\n仅在 iQOO 9（V2171A）、OriginOS 5 / Android 15、固件 PD2171_A_15.3.19.0.W10 上观察到亮度调节时复用同一 HIDL 引用。未测量功耗或延迟收益。"
+                + "\n\n风险\n方法匹配不代表设备已验证。其他机型或固件上开启可能导致亮度调节异常、系统不稳定，甚至无法开机。若无法启动，请在 KernelSU 安全模式下停用模块。"
+                : "屏蔽 " + update + " 更新需要元模块支持目录替换。已在 Hybrid Mount 6.2.5 的 VFS 模式下验证。其他模式下若重启后仍未生效，请将 vivo Auxiliary 的挂载方式切换为 VFS，再次重启。";
+        if (cache && !irisReady) {
+            new AlertDialog.Builder(this).setTitle("当前框架未匹配 Iris 补丁")
+                    .setMessage("无法生成适用于本机的补丁，未开启。\n\n" + message)
+                    .setNegativeButton("关闭",null).show();
+            return;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+                .setNegativeButton("取消",null).setPositiveButton("确定",(d,w) -> enable.run()).create();
+        confirmation = dialog;
+        dialog.show();
+        CountDownTimer timer = cache ? countdown(dialog.getButton(AlertDialog.BUTTON_POSITIVE)) : null;
+        dialog.setOnDismissListener(d -> {
+            if (timer != null) timer.cancel();
+            if (confirmation == dialog) confirmation = null;
+        });
+    }
+    private CountDownTimer countdown(Button ok) {
+        ok.setEnabled(false);
+        ok.setText("确定（5 秒）");
+        return new CountDownTimer(5000,1000) {
+            @Override public void onTick(long left) { ok.setText("确定（" + (left+999)/1000 + " 秒）"); }
+            @Override public void onFinish() { ok.setText("确定"); ok.setEnabled(true); }
+        }.start();
     }
 }

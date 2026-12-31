@@ -32,9 +32,13 @@
 
 动画、OTA、COTA 和 Iris 设置在重启后生效。配置与动画保存在 `/data/adb/vivo_auxiliary/`，独立于模块目录。`post-fs-data.sh` 和 `late-load.sh` 共用挂载前处理，按配置生成 `.replace` 和硬链接。开机和关机动画分别使用 `media/bootanimation.zip`、`media/shutanimation.zip`，无需常驻进程。
 
-OTA 与 COTA 屏蔽不检查机型。挂载组件需要在系统扫描应用前让 `/system/app/Updater` 和 `/system/app/COTA` 变为空目录。其他安装路径、独立的更新入口或 `/data/app` 中的更新副本不在这两条规则内。
+开启 OTA 或 COTA 屏蔽时，会提示元模块需要支持目录替换。已在 Hybrid Mount 6.2.5 的 VFS 模式下验证；其他模式若无效，可尝试将本模块切换为 VFS 后重启。模块不改动元模块设置，不检查机型。目标仅为 `/system/app/Updater` 和 `/system/app/COTA`。其他安装路径、独立的更新入口或 `/data/app` 中的更新副本不在这两条规则内。
 
-Iris 补丁针对 `PD2171_A_15.3.19.0.W10`。安装时从本机 `vivo-services.jar` 复制并写入四段差异，只保留与已验证补丁结果 SHA-256 一致的文件。仓库和发行包均不含完整厂商 JAR。
+### Iris 缓存复用
+
+每次从关闭切换到开启时，先阅读风险提示 5 秒，再点「确定」。关闭不需等待。调节亮度时，若已持有 Pixelworks Iris 的 HIDL 引用，则复用该引用，避免反复查询 AIDL 服务；无缓存时保留原查找流程。仅在 iQOO 9（V2171A）OriginOS 5 / Android 15 `PD2171_A_15.3.19.0.W10` 上观察到复用，未测量功耗或延迟收益。未验证的设备或固件可能出现亮度异常、系统不稳定或无法启动；必要时通过 KernelSU 安全模式停用模块。
+
+不按机型、版本号或固定固件摘要放行。安装时由 [IrisPatch](iris/IrisPatch.java) 在本机 `vivo-services.jar` 的未压缩标准 DEX 中识别 `DisplayEnhanceIrisConfig.getService()`、服务字段和分支。匹配后生成本机副本，安装结束移除辅助 DEX。无法匹配时仅跳过 Iris，不向未知偏移写入。启动时只挂载与本机输入或产物对应的副本；系统框架改变后需重新安装模块。仓库和发行包均不含厂商 JAR。
 
 ### 窗口截图限制 · Toolkit 1.0.0
 

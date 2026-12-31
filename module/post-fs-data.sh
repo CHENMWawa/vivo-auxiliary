@@ -28,7 +28,13 @@ link_file() {
 
 block block_ota Updater
 block block_cota COTA
-link_file iris_cache "$MOD/iris.jar" framework/vivo-services.jar
+# The visible framework may already be our output on the second mount stage.
+iris=$MOD/iris.jar
+if enabled iris_cache && [ -f "$iris" ]; then
+    current=$(sha256sum /system/framework/vivo-services.jar)
+    grep -Fxq "${current%% *}" "$MOD/iris.sha256" || iris=''
+fi
+link_file iris_cache "$iris" framework/vivo-services.jar
 link_file boot_animation "$DATA/media/bootanimation.zip" media/bootanimation.zip
 link_file shut_animation "$DATA/media/shutanimation.zip" media/shutanimation.zip
 

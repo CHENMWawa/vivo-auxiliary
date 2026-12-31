@@ -73,7 +73,9 @@ case "$1" in
         for slot in boot shut; do
             if [ -f "media/${slot}animation.zip" ]; then inherit "${slot}_animation"; fi
         done;;
-    set) option "$2" "$3"; summary;;
+    set)
+        if [ "$2" = iris_cache ] && [ "$3" = 1 ]; then [ -f "$MOD/iris.jar" ] || exit 1; fi
+        option "$2" "$3"; summary;;
     window-put) window_put "$2" "$3"; option window_capture 1;;
     window-delete)
         option window_capture 0
