@@ -1,6 +1,6 @@
 # vivo Auxiliary
 
-为搭载 **OriginOS** 的 vivo / iQOO 设备设计。一个 KernelSU 模块搭配原生 Android 管理应用，集中管理开关机动画、系统更新、Iris 显示服务、窗口截图与 DRM 限制、CPU 核心和蓝牙低延迟。
+为搭载 **OriginOS** 的 vivo / iQOO 设备设计。一个 KernelSU 模块搭配原生 Android 管理应用，集中管理开关机动画、系统更新、APK 打开方式、Iris 显示服务、窗口截图与 DRM 限制、CPU 核心和蓝牙低延迟。
 
 [下载预发行版](https://github.com/CHENMWawa/vivo-auxiliary/releases) · [安装与升级](#安装与升级) · [功能指南](#功能指南) · [常见问题](#常见问题) · [从源码构建](#从源码构建)
 
@@ -42,7 +42,7 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 - **从 v1.0.0 升级**：先另存旧模块 `system/media/` 下需要保留的动画 ZIP。新版不内置动画，也不自动迁入旧资源或独立 CPU 模块的配置。
 - **使用独立 CPU 控制模块**：停用旧模块的开机控制，避免两边同时操作核心。
 - **使用独立 TWS Latency**：先暂停自动化，退出直切或游戏场景，确认编码恢复，再取消它在 LSPosed 中的系统蓝牙作用域。两个管理应用可以共存，但同一时间只使用一个执行端。
-- **使用 FlagSecureDisabler 或其他覆盖 `services.jar` 的模块**：如需使用窗口截图功能，先停用冲突模块并重启，再用 Toolkit 分析。这一步可以和安装 Auxiliary 合并，只需重启一次。
+- **使用 FlagSecureDisabler 或其他覆盖 `services.jar` 的模块**：如需使用窗口截图或安装器功能，先停用冲突模块并重启。窗口数据包在重启后分析。这一步可以和安装 Auxiliary 合并，只需重启一次。
 
 </details>
 
@@ -53,6 +53,7 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 | 个性化 | [开机动画、关机动画](#开机与关机动画) | 应用、停用或删除后重启 |
 | 系统增强 | [屏蔽 OTA、COTA 更新](#ota-与-cota-更新) | 两项独立设置，重启生效 |
 | 系统增强 | [Iris 缓存复用](#iris-缓存复用) | 确认开启或关闭后重启 |
+| 系统增强 | [解除默认安装器限制](#解除默认安装器限制) | 实验功能，确认开启或关闭后重启 |
 | 系统增强 | [窗口截图限制、DRM 限制](#窗口截图限制与-drm-限制) | 各自使用本机数据包，变更后重启 |
 | 硬件控制 | [CPU 核心控制](#cpu-核心控制) | 立即应用，或在下次开机时应用 |
 | 硬件控制 | [蓝牙低延迟](#蓝牙低延迟) | 手动切换或由自动化规则触发 |
@@ -84,9 +85,18 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 
 每次开启前需阅读风险提示 5 秒，再点「确定」。关闭无需等待。其他固件即使匹配成功，也可能出现亮度异常、系统不稳定或无法启动。
 
+### 解除默认安装器限制
+
+**实验功能，默认关闭。** 在「系统增强」中打开开关后重启。用文件管理器打开普通 APK，在系统出现的候选中选择你信任的安装器；如需记住选择，点「始终」。下载通知与文件管理器可能需要分别选择。测试前先停用 InxLocker 等安装重定向功能，避免它们直接代选。
+
+- [本机补丁](framework/InstallerPatch.java) 只移除 OriginOS `ComponentResolver.PRIORITY_PKG_LIST` 中的原厂安装器例外，保留拨号器。由系统处理候选和首选项，不增加运行时 Hook、后台服务或第三方安装器依赖。关闭并重启可恢复原厂优先级规则，不会清除已保存的系统首选项。
+- 作用于所有用户。对研究机型还会影响 `*/apk.1` 的打开优先级。不会替换系统特权安装器，也不会强制改道明确指定组件的请求、卸载或安装会话确认。分包安装等仍可能使用原厂界面。
+- 开启时检查本机安装器声明与框架结构，匹配后生成 `services.jar` 副本，无需 Toolkit。与窗口功能共用一个挂载点，已有窗口数据包无需重新导入。若在此功能已生效时新生成窗口数据包，请使用 **Toolkit 1.1.1**。变更系统框架后需重新生成失效的补丁。
+- 仅在上述 iQOO 9 固件样本上做过隔离验证。尚未验证重启后的实际选择器和“始终”保存行为。框架不兼容可能影响系统启动，必要时用 KernelSU 安全模式停用模块。
+
 ### 窗口截图限制与 DRM 限制
 
-两项功能独立，使用不同的数据包。**Auxiliary Toolkit 1.1.0** 在本机离线分析，不需要 Root、网络或常驻服务。完成导入后可以卸载 Toolkit。
+两项功能独立，使用不同的数据包。**Auxiliary Toolkit 1.1.1** 在本机离线分析，不需要 Root、网络或常驻服务。完成导入后可以卸载 Toolkit。
 
 | 项目 | Toolkit 操作 | 导出文件 | 影响范围 |
 | --- | --- | --- | --- |
@@ -143,7 +153,7 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 | OTA / COTA 开启后仍能检查更新 | 核对[更新应用的目录](#ota-与-cota-更新)，检查元模块是否支持目录替换。使用 Hybrid Mount 时可将本模块切换为 VFS 后重启。 |
 | 窗口页显示「其他模块占用」 | 停用其他覆盖 `services.jar` 的模块并重启，再重新分析。 |
 | 重启后 CPU 状态与勾选不同 | 确认已开启并保存「开机自动应用」。进入桌面约 30 秒后先刷新，再对照启动日志，避免手动应用覆盖现场。 |
-| 系统更新后补丁不再匹配 | Iris 重新安装模块；窗口或 DRM 项目用 Toolkit 重新生成本机数据包。 |
+| 系统更新后补丁不再匹配 | Iris 重新安装模块；安装器关闭后再开启；窗口或 DRM 项目用 Toolkit 重新生成本机数据包。 |
 
 **如果设备无法正常启动，请进入 KernelSU 安全模式，停用 vivo Auxiliary 后重启。**
 
@@ -171,6 +181,8 @@ python3 build.py
 
 构建脚本会重新生成 `build/`，运行蓝牙策略、动画时间线和两类 VAP 数据包测试，然后将管理 APK、Toolkit APK 和模块 ZIP 输出到 `dist/`。模块与管理应用共用 [module.prop](module/module.prop) 中的版本，Toolkit 版本在 [build.py](build.py) 中独立设置。
 
+若有本机未修改的 `services.jar`，可设置 `TEST_SERVICES_JAR` 为其路径，额外验证安装器补丁往返、窗口 VAP 一致性与组合输出。不要将框架文件提交到仓库。
+
 另可运行 `sh tests/BootTest.sh`（需要 `flock`），通过临时文件模拟配置、挂载前处理和 CPU 启动时序。
 
 </details>
@@ -183,6 +195,7 @@ python3 build.py
 | [app/](app/) | 原生管理界面、快捷磁贴、Root 命令与资源传输 |
 | [module/](module/) | KernelSU 安装、挂载前处理、配置与 CPU 控制 |
 | [toolkit/](toolkit/) · [framework/](framework/) | 离线分析、数据包格式与本机校验 |
+| [installer/](installer/) | 仅在配置时生成安装器与窗口组合副本 |
 | [iris/](iris/) | 安装时生成 Iris 补丁 |
 | [native/](native/) · [bluetooth/](bluetooth/) · [shared/](shared/) | Zygisk 入口、蓝牙执行端、通信协议与自动化策略 |
 | [tests/](tests/) | Java 单元测试与 Shell 启动模拟 |

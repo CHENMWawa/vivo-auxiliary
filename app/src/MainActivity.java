@@ -17,7 +17,7 @@ public final class MainActivity extends Screen {
     private View home, aboutPage;
     private Button homeNav, aboutNav, connect;
     private TextView boot, shut, cpu, bluetooth, window, drm;
-    private Switch ota, cota, iris;
+    private Switch ota, cota, iris, installer;
     private AlertDialog confirmation;
     private final Runnable observer = () -> bluetooth.setText(backend.state().state.title);
 
@@ -35,6 +35,7 @@ public final class MainActivity extends Screen {
         ota = toggle(system, "屏蔽 OTA 更新"); divider(system);
         cota = toggle(system, "屏蔽 COTA 更新"); divider(system);
         iris = toggle(system, "Iris 缓存复用"); divider(system);
+        installer = toggle(system, "解除默认安装器限制"); divider(system);
         window = item(system,"窗口截图限制",() -> startActivity(new Intent(this, WindowActivity.class)));
         drm = item(system,"DRM 限制",() -> startActivity(new Intent(this, DrmActivity.class)));
         connect = wide(system, "读取模块配置", this::load);
@@ -107,7 +108,7 @@ public final class MainActivity extends Screen {
         out.putBoolean("about",about); super.onSaveInstanceState(out);
     }
     private void lock() {
-        ota.setEnabled(false); cota.setEnabled(false); iris.setEnabled(false);
+        ota.setEnabled(false); cota.setEnabled(false); iris.setEnabled(false); installer.setEnabled(false);
         connect.setVisibility(View.GONE);
     }
     private void load() {
@@ -121,6 +122,7 @@ public final class MainActivity extends Screen {
         cpu.setText(count(values.get("online")) + " / " + count(values.get("present")) + " 在线");
         bind(ota,"block_ota",values); bind(cota,"block_cota",values);
         bind(iris,"iris_cache",values);
+        bind(installer,"installer_choice",values);
     }
     private static int count(String range) {
         int n = 0;
@@ -136,19 +138,35 @@ public final class MainActivity extends Screen {
     }
     private void bind(Switch control, String key, Map<String,String> values) {
         control.setOnCheckedChangeListener(null);
-        control.setChecked("1".equals(values.get(key)) && (control != iris || values.containsKey("iris_ready")));
-        control.setEnabled(true);
+        boolean selected = "1".equals(values.get(key));
+        control.setChecked(selected && (control != iris || values.containsKey("iris_ready")));
+        if (control == installer) {
+            boolean unavailable = values.containsKey("installer_stale") || values.containsKey("window_conflict");
+            control.setText(selected && unavailable ? "未加载" : "");
+        }
+        control.setEnabled(control != installer || values.containsKey("installer_supported"));
         control.setOnCheckedChangeListener((button,checked) -> {
             if (!checked) { save(key,false,values); return; }
             bind(control,key,values);
-            confirm(control, values.containsKey("iris_ready"), () -> save(key,true,values));
+            if (control == installer) {
+                if (values.containsKey("window_conflict")) { toast("请先停用其他 services.jar 模块并重启"); return; }
+                confirmInstaller(() -> save(key,true,values));
+            } else confirm(control, values.containsKey("iris_ready"), () -> save(key,true,values));
         });
     }
     private void save(String key, boolean on, Map<String,String> values) {
         lock();
         async(() -> Module.options("set " + key + (on ? " 1" : " 0")), result -> {
             show(result); toast("已保存，重启生效");
-        }, () -> { show(values); toast("保存失败"); });
+        }, () -> { show(values); toast(on && key.equals("installer_choice") ? "未能生成本机安装器补丁" : "保存失败"); });
+    }
+    private void confirmInstaller(Runnable enable) {
+        confirmation = new AlertDialog.Builder(this).setTitle("解除默认安装器限制？")
+                .setMessage("请先停用 InxLocker 等安装重定向功能。重启后打开普通 APK，在系统提供的候选中选择可信安装器。文件管理和下载入口可能需要分别选择。"
+                        + "\n\n此实验功能修改本机 services.jar 副本中的原厂安装器优先级例外，对所有用户生效。不接管卸载或安装会话确认。框架不兼容可能导致无法启动，可经 KernelSU 安全模式停用模块。")
+                .setNegativeButton("取消",null).setPositiveButton("确认开启",(d,w) -> enable.run()).create();
+        confirmation.setOnDismissListener(d -> { if (confirmation == d) confirmation = null; });
+        confirmation.show();
     }
     private void confirm(Switch control, boolean irisReady, Runnable enable) {
         boolean cache = control == iris;

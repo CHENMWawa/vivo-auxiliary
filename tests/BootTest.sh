@@ -14,6 +14,7 @@ for src in "${1:-module}"/*.sh; do
     sed -e 's@/data/adb/vivo_auxiliary@"$T/data"@g' -e 's@/sys/devices/system/cpu@"$T/cpu"@g' \
         -e 's@/dev/vivo_auxiliary_cpu@"$T/state"@g' -e 's@/system/bin/getprop @cat "$T"/@g' \
         -e 's@/system/framework/vivo-services.jar@"$T/stock.jar"@g' \
+        -e 's@^FRAMEWORK=.*@FRAMEWORK="$T/base.jar"@' \
         -e 's@^DRM_ROOT=$@DRM_ROOT="$T/root"@' \
         -e 's@^sleep 15$@sh "$T/delay"@' "$src" > "$dest"
     sh -n "$dest"
@@ -43,6 +44,32 @@ ctl migrate-defaults "$M"; mounts
 test -f "$M/system/app/Updater/.replace"; test ! -d "$M/system/app/COTA"
 test -f "$M/system/framework/vivo-services.jar"; test -f "$M/system/media/bootanimation.zip"
 echo 'PASS opt-in mounts, independent switches and migration'
+
+# Exercise the single services.jar selection with tiny mock images, no ART or devices.
+(
+    MOD=$M DATA=$D SYS=$M/system
+    . "$M/window.sh"
+    enabled() { grep -qx "$1=1" "$D/config"; }
+    window_prepare() { mkdir -p "$SYS/framework"; ln -f "$image" "$target"; echo "$base $result" > "$ACTIVE"; }
+    echo stock > "$T/base.jar"; echo win > "$WINDOW/services.jar"
+    mkdir -p "$INSTALLER"; echo only > "$INSTALLER/only.jar"; echo both > "$INSTALLER/both.jar"
+    b=$(window_hash "$FRAMEWORK"); w=$(window_hash "$WINDOW/services.jar")
+    echo "$b $w" > "$WINDOW/info"
+    echo "$b $(window_hash "$INSTALLER/only.jar") $w $(window_hash "$INSTALLER/both.jar")" > "$INSTALLER/info"
+    targetJar=$SYS/framework/services.jar
+    choose() {
+        printf 'window_capture=%s\ninstaller_choice=%s\n' "$1" "$2" > "$D/config"
+        echo stock > "$FRAMEWORK"; window_mount
+        if [ "$3" = stock ]; then test ! -e "$targetJar"; return; fi
+        test "$(cat "$targetJar")" = "$3"; cp "$targetJar" "$FRAMEWORK"; window_mount
+        test "$(cat "$targetJar")" = "$3"
+    }
+    choose 0 0 stock; choose 1 0 win; choose 0 1 only; choose 1 1 both
+    echo bad > "$INSTALLER/both.jar"; choose 1 1 win; test -f "$INSTALLER/stale"
+    echo new > "$FRAMEWORK"; window_mount; test ! -e "$targetJar"; test -f "$WINDOW/stale"
+    choose 0 0 stock
+    echo 'PASS shared framework selection, repeated mounts, corrupt combination and stale firmware'
+)
 
 # DRM data pack enables only the recorded libraries and clears on mismatch.
 H1=$(sha256sum "$T/root/system/lib/liboemcrypto.so"); H1=${H1%% *}

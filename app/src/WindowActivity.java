@@ -82,7 +82,10 @@ public final class WindowActivity extends Screen {
                 plan=WindowPlan.read(in);
             }
             byte[] bytes=Files.readAllBytes(WindowPlan.SYSTEM.toPath());
-            try { plan.apply(bytes); } catch (IOException mismatch) { return mismatch.getMessage(); }
+            try {
+                InstallerPatch.restore(bytes);
+                plan.apply(bytes);
+            } catch (IOException mismatch) { return mismatch.getMessage(); }
             Module.transfer("window-put "+plan.source()+" "+plan.result(),new ByteArrayInputStream(bytes),OutputStream.nullOutputStream());
             return "已导入并启用，重启生效";
         }, message -> { command("home"); toast(message); }, () -> { command("home"); toast("无法应用窗口数据包"); });

@@ -1,6 +1,6 @@
 id=vivo_auxiliary
 name=vivo Auxiliary
-version=v1.2.0-pre.5
-versionCode=11905
+version=v1.2.0-pre.6
+versionCode=11906
 author=ChatGPT
-description=自定义开关机动画，管理窗口截图限制、DRM 限制、CPU 核心与开机配置，支持蓝牙低延迟直切、磁贴和自动化。屏蔽 vivo OTA、COTA 更新，调节亮度时复用 Iris HIDL 缓存。
+description=自定义开关机动画，解除默认安装器限制，管理窗口截图限制、DRM 限制、CPU 核心与开机配置，支持蓝牙低延迟直切、磁贴和自动化。屏蔽 vivo OTA、COTA 更新，调节亮度时复用 Iris HIDL 缓存。

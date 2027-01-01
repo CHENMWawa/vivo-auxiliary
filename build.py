@@ -75,11 +75,14 @@ def application(target, name, code, label, *sources):
     print(apk)
 
 
-checks = compile_java('tests', *shared, *framework, Path('app/src/AnimationZip.java'), *Path('tests').glob('*.java'))
+checks = compile_java('tests', *shared, *framework, Path('app/src/AnimationZip.java'),
+                      Path('toolkit/src/WindowDecompiler.java'), *Path('tests').glob('*.java'))
 for test in ('DirectPolicyTest', 'AnimationZipTest', 'WindowPlanTest', 'DrmPlanTest'):
     cmd('java', '-cp', checks, package + '.' + test)
+if env.get('TEST_SERVICES_JAR'):
+    cmd('java', '-cp', checks, package + '.InstallerPatchTest', env['TEST_SERVICES_JAR'])
 application('app', 'vivo_Auxiliary', prop['versionCode'], version, *shared)
-application('toolkit', 'vivo_Auxiliary_Toolkit', '10100', 'v1.1.0', Path('app/src/Screen.java'))
+application('toolkit', 'vivo_Auxiliary_Toolkit', '10101', 'v1.1.1', Path('app/src/Screen.java'))
 payload = dex('bluetooth', *shared, *sorted(Path('bluetooth').glob('*.java'))).read_bytes()
 (build / 'bluetooth.inc').write_text('alignas(4) static const unsigned char dex[] = {' +
                                      ','.join(map(str, payload)) + '};\n')
@@ -88,11 +91,14 @@ cmd(env['CXX'], '-std=c++17', '-Os', '-fPIC', '-shared', '-fno-exceptions', '-fn
     '-fvisibility=hidden', '-fno-threadsafe-statics', '-nostdlib++', '-Wl,-z,defs,-z,max-page-size=16384',
     '-s', '-Ibuild', 'native/module.cpp', '-o', so)
 iris = dex('iris', Path('iris/IrisPatch.java'))
+installer = dex('installer', *sorted(Path('installer').glob('*.java')), Path('framework/InstallerPatch.java'),
+                Path('framework/WindowDex.java'), Path('framework/WindowPlan.java'))
 output = dist / f"{prop['id']}-{version}.zip"
 with ZipFile(output, 'w') as archive:
     for path in [module / 'module.prop', *sorted(module.glob('*.sh'))]:
         put(archive, path, path.name)
     put(archive, iris, 'iris.dex')
+    put(archive, installer, 'installer.dex')
     put(archive, so, 'zygisk/arm64-v8a.so')
     for path in licenses:
         put(archive, path, path.name)

@@ -8,6 +8,7 @@ final class WindowDecompiler {
     record Analysis(WindowPlan plan,String source) {}
 
     static Analysis inspect(byte[] jar) throws IOException {
+        InstallerPatch.restore(jar); // VAPs always refer to the unmodified installer policy.
         String input=WindowPlan.sha(jar);
         for (int n=1;;n++) {
             WindowDex dex=WindowDex.open(jar,n);

@@ -53,53 +53,69 @@ final class WindowDex {
         return value;
     }
     // All identifiers used by this recipe are ASCII.
-    private boolean named(int string,String name) {
+    boolean named(int string,String name) {
         int p=at(at(60)+4*string);
         if (dex.get(p)!=name.length()) return false;
         for (int i=0;i<name.length();i++) if (dex.get(p+1+i)!=name.charAt(i)) return false;
         return true;
     }
-    private boolean type(int index,String name) { return named(at(at(68)+4*index),name); }
-    private boolean field(int index,String owner,String name,String kind) {
+    boolean type(int index,String name) { return named(at(at(68)+4*index),name); }
+    boolean field(int index,String owner,String name,String kind) {
         int p=at(84)+8*index;
         return type(half(p),owner) && named(at(p+4),name) && type(half(p+2),kind);
     }
     int definitions() { return at(96); }
+    // Locate a method on its defining class, never by a raw byte pattern in the archive.
+    boolean owner(int definition,String descriptor) {
+        return type(at(at(100)+32*definition),descriptor);
+    }
     boolean method(int definition) {
-        if (definition<0 || definition>=definitions()) return false;
+        return definition>=0 && definition<definitions() && owner(definition,WINDOW)
+                && method(definition,"isSecureLocked",false) && half(code-14)==1;
+    }
+    boolean method(int definition,String name,boolean directMethod) {
         int cls=at(100)+32*definition;
-        if (!type(at(cls),WINDOW)) return false;
         cursor=at(cls+24);
         int fields=uleb()+uleb(), direct=uleb(), virtual=uleb();
         for (int i=0;i<fields;i++) { uleb(); uleb(); }
-        for (int i=0;i<direct;i++) { uleb(); uleb(); uleb(); }
+        if (!directMethod) for (int i=0;i<direct;i++) { uleb(); uleb(); uleb(); }
         int id=0;
-        for (int i=0;i<virtual;i++) {
+        for (int i=0;i<(directMethod?direct:virtual);i++) {
             id+=uleb(); uleb(); int item=uleb(), m=at(92)+8*id;
-            if (!named(at(m+4),"isSecureLocked") || item==0) continue;
+            if (!named(at(m+4),name) || item==0 || half(m)!=at(cls)) continue;
             int proto=at(76)+12*half(m+2);
-            if (!type(at(proto+4),"Z") || at(proto+8)!=0 || half(item+2)!=1) continue;
+            if (name.equals("isSecureLocked") && (!type(at(proto+4),"Z") || at(proto+8)!=0)) continue;
+            if (name.equals("<clinit>") && (!type(at(proto+4),"V") || at(proto+8)!=0 || half(item+2)!=0)) continue;
             self=half(item)-1; code=item+16; units=at(item+12);
             return true;
         }
         return false;
     }
+    boolean call(int index,String owner,String name) {
+        int m=at(92)+8*index;
+        return type(half(m),owner) && named(at(m+4),name);
+    }
+    void put(int pc,int value) { dex.putChar(code+2*pc,(char)value); }
     int word(int pc) { return half(code+2*pc); }
     int op(int pc) { return word(pc)&255; }
     int a(int pc) { return (word(pc)>>8)&15; }
     int b(int pc) { return word(pc)>>12; }
     int branch(int pc) { return pc+6+(op(pc+6)==0x12 ? 1 : 0); }
-    boolean matches(int pc) {
+    boolean matches(int pc) { return matches(pc,0x2000); }
+    boolean matches(int pc,int mask) {
         if (pc<0 || pc>units-9 || op(pc)!=0x54 || b(pc)!=self || !field(word(pc+1),WINDOW,"mAttrs",LAYOUT)) return false;
         if (op(pc+2)!=0x52 || b(pc+2)!=a(pc) || !field(word(pc+3),LAYOUT,"flags","I")) return false;
-        if (op(pc+4)!=0xd5 || b(pc+4)!=a(pc+2) || word(pc+5)!=0x2000) return false;
+        if (op(pc+4)!=0xd5 || b(pc+4)!=a(pc+2) || word(pc+5)!=mask) return false;
         int test=branch(pc);
         return (test==pc+6 || a(pc+6)!=a(pc+4)) && op(test)==0x38 && word(test)>>8==a(pc+4)
                 && word(test+1)>2 && test+word(test+1)<units;
     }
     // Only the window flag mask changes; the following sensitive-content and policy checks stay intact.
     void transform(int pc) {
-        dex.putShort(code+2*(pc+5),(short)0);
+        put(pc+5,0);
+        finish();
+    }
+    void finish() {
         int offset=dex.arrayOffset(), len=dex.capacity();
         var sha=WindowPlan.digest("SHA-1"); sha.update(jar,offset+32,len-32);
         System.arraycopy(sha.digest(),0,jar,offset+12,20);

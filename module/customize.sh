@@ -16,6 +16,7 @@ else
     ui_print '- Iris：无法生成本机补丁，跳过此项'
 fi
 rm -f "$MODPATH/iris.dex"
+set_perm "$MODPATH/installer.dex" 0 0 0444
 
 # Before pre.3, missing switches meant on. Only migrate an installed legacy module.
 OLD=/data/adb/modules/vivo_auxiliary

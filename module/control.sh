@@ -7,6 +7,7 @@ CPU=/sys/devices/system/cpu
 STATE=/dev/vivo_auxiliary_cpu
 umask 077
 . "$MOD/window.sh"
+. "$MOD/installer.sh"
 . "$MOD/drm.sh"
 mkdir -p "$DATA"
 exec 9<"$DATA"
@@ -21,6 +22,8 @@ summary() {
     if [ -f "$MOD/iris.jar" ]; then echo iris_ready=1; fi
     if [ -f "$WINDOW/info" ]; then echo window_ready=1; fi
     if [ -f "$WINDOW/stale" ]; then echo window_stale=1; fi
+    if [ -f "$MOD/installer.dex" ]; then echo installer_supported=1; fi
+    if [ -f "$INSTALLER/stale" ]; then echo installer_stale=1; fi
     if window_conflict; then echo window_conflict=1; fi
     if [ -f "$DRM/info" ]; then echo drm_ready=1; fi
     if [ -f "$DRM/stale" ]; then echo drm_stale=1; fi
@@ -28,7 +31,7 @@ summary() {
     echo "present=$(cat "$CPU/present")"
 }
 option() {
-    case "$1" in block_ota|block_cota|iris_cache|boot_animation|shut_animation|window_capture|drm_disable) ;; *) exit 2;; esac
+    case "$1" in block_ota|block_cota|iris_cache|boot_animation|shut_animation|window_capture|installer_choice|drm_disable) ;; *) exit 2;; esac
     case "$2" in 0|1) ;; *) exit 2;; esac
     if [ -f config ]; then sed "/^$1=/d" config; fi > config.new
     echo "$1=$2" >> config.new
@@ -78,11 +81,16 @@ case "$1" in
         done;;
     set)
         if [ "$2" = iris_cache ] && [ "$3" = 1 ]; then [ -f "$MOD/iris.jar" ] || exit 1; fi
-        option "$2" "$3"; summary;;
+        if [ "$2" = installer_choice ] && [ "$3" = 1 ]; then installer_build "$WINDOW/services.jar" "$WINDOW/info"; fi
+        option "$2" "$3"
+        if [ "$2" = installer_choice ] && [ "$3" = 0 ]; then
+            rm -f "$INSTALLER/only.jar" "$INSTALLER/both.jar" "$INSTALLER/info" "$INSTALLER/stale"
+        fi
+        summary;;
     window-put) window_put "$2" "$3"; option window_capture 1;;
     window-delete)
         option window_capture 0
-        rm -f "$WINDOW/services.jar" "$WINDOW/info" "$WINDOW/stale"
+        rm -f "$WINDOW/services.jar" "$WINDOW/info" "$WINDOW/stale" "$INSTALLER/both.jar"
         summary;;
     drm-put) drm_put "$2" "$3" "$4" "$5"; option drm_disable 1;;
     drm-delete)
