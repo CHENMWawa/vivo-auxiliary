@@ -14,8 +14,40 @@ exec 9<"$DATA"
 flock 9
 cd "$DATA"
 
+# Compare against this boot's mount choices, not the last time the app ran.
+pending_changes() {
+    local mounted=/dev/vivo_auxiliary_mounts key was want slot dir saved current apk
+    [ -f "$mounted" ] || return 0
+    saved=$(cat "$mounted")
+    current=$(cat config 2>/dev/null || :)
+    for key in block_ota block_cota iris_cache installer_choice window_capture drm_disable boot_animation shut_animation; do
+        case "$saved" in *"$key=1"*) was=1;; *) was=0;; esac
+        case "$current" in *"$key=1"*) want=1;; *) want=0;; esac
+        if [ "$was" != "$want" ]; then echo "${key}_pending=1"; continue; fi
+        [ "$want" = 1 ] || continue
+        case "$key" in
+            *_animation)
+                slot=${key%_animation}animation.zip
+                [ "media/$slot" -ef "$MOD/system/media/$slot" ] || echo "${key}_pending=1";;
+            window_capture|drm_disable)
+                dir=${key%%_*}
+                if [ -f "$dir/info" ]; then
+                    grep -Fxq "$dir:$(cat "$dir/info")" "$mounted" || echo "${key}_pending=1"
+                fi;;
+            iris_cache) [ -f "$MOD/system/framework/vivo-services.jar" ] || echo iris_stale=1;;
+            block_*)
+                dir=Updater; [ "$key" = block_ota ] || dir=COTA
+                for apk in /system/app/"$dir"/*.apk; do
+                    if [ -f "$apk" ]; then echo "${key}_visible=1"; break; fi
+                done;;
+        esac
+    done
+}
 summary() {
     if [ -f config ]; then cat config; fi
+    if [ -f "$MOD/module.prop" ]; then sed -n 's/^version=/module_version=/p' "$MOD/module.prop"; fi
+    if [ -f "$STATE.on" ]; then echo cpu_active=1; fi
+    pending_changes
     for slot in boot shut; do
         if [ -f "media/${slot}animation.zip" ]; then echo "${slot}_file=1"; fi
     done
@@ -38,38 +70,6 @@ option() {
     if [ -f config ]; then sed "/^$1=/d" config; fi > config.new
     echo "$1=$2" >> config.new
     mv config.new config
-}
-
-cpu_info() {
-    if [ -f cpu.conf ]; then cat cpu.conf; fi
-    for p in "$CPU"/cpu[0-9]*; do
-        n=${p##*cpu}
-        if [ -f "$p/online" ]; then read -r value < "$p/online"; else value=fixed; fi
-        read -r max 2>/dev/null < "$p/cpufreq/cpuinfo_max_freq" || max=''
-        echo "cpu=$n $value $max"
-    done
-}
-# Apply online transitions first. Restore only CPUs taken offline by this module.
-apply_cpu() {
-    local off="$1" tracked='' next='' n file
-    if [ -f "$STATE" ]; then tracked=$(cat "$STATE"); fi
-    for n in $tracked; do
-        case " $off " in *" $n "*) next="$next $n"; continue;; esac
-        file="$CPU/cpu$n/online"
-        if [ "$(cat "$file")" = 0 ]; then
-            echo 1 > "$file" || :
-            if [ "$(cat "$file")" != 1 ]; then next="$next $n"; echo "failed=$n"; fi
-        fi
-    done
-    for n in $off; do
-        file="$CPU/cpu$n/online"
-        [ "$(cat "$file")" = 1 ] || continue
-        echo 0 > "$file" || :
-        if [ "$(cat "$file")" = 0 ]; then
-            case " $next " in *" $n "*) ;; *) next="$next $n";; esac
-        else echo "failed=$n"; fi
-    done
-    echo "${next# }" > "$STATE"
 }
 
 case "$1" in
@@ -114,31 +114,9 @@ case "$1" in
                 chcon u:object_r:system_file:s0 "$file.new"
                 mv -f "$file.new" "$file"
                 option "${slot}_animation" 1;;
-            media-delete) rm -f "$file"; option "${slot}_animation" 0;;
+            media-delete) rm -f "$file"; option "${slot}_animation" 0; summary;;
             *) exit 2;;
         esac;;
-    cpu-info) cpu_info;;
-    cpu-save|cpu-apply)
-        op=$1; boot=$2; shift 2
-        case "$boot" in 0|1) ;; *) exit 2;; esac
-        for n in "$@"; do case "$n" in ''|*[!0-9]*) exit 2;; esac; done
-        printf 'boot=%s\noff=%s\n' "$boot" "$*" > cpu.new
-        mv cpu.new cpu.conf
-        if [ "$op" = cpu-apply ]; then apply_cpu "$*"; fi
-        cpu_info;;
-    cpu-restore) rm -f cpu.conf; apply_cpu ''; cpu_info;;
-    cpu-boot)
-        # KernelSU late-load can precede a soft reboot. Only apply once per Android start.
-        [ "$(/system/bin/getprop sys.boot_completed)" = 1 ] || exit 0
-        [ "$(/system/bin/getprop sys.system_server.start_count)" = "$2" ] || exit 0
-        grep -qx 'boot=1' cpu.conf 2>/dev/null || exit 0
-        grep -qx "start_count=$2" "$STATE.log" 2>/dev/null && exit 0
-        off=$(sed -n 's/^off=//p' cpu.conf)
-        {
-            echo "off=$off"
-            apply_cpu "$off"
-            echo "online=$(cat "$CPU/online")"
-            echo "start_count=$2"
-        } > "$STATE.log";;
+    cpu-*) . "$MOD/cpu.sh"; cpu_command "$@";;
     *) exit 2;;
 esac

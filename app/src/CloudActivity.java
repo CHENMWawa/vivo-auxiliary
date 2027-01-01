@@ -14,19 +14,31 @@ public final class CloudActivity extends OptionsScreen {
         super.onCreate(state);
         LinearLayout body = content("屏蔽云控");
         LinearLayout panel = menu(body);
-        ota = toggle(panel, "屏蔽 OTA 更新");
+        ota = blockSwitch(panel, "屏蔽 OTA 更新");
         divider(panel);
-        cota = toggle(panel, "屏蔽 COTA 更新");
+        cota = blockSwitch(panel, "屏蔽 COTA 更新");
         options(panel, ota, cota);
         TextView note = text("正在完善中", 14, muted, false);
         note.setPadding(dp(6), 0, dp(6), 0);
         body.addView(note);
     }
+    private Switch blockSwitch(LinearLayout parent, String title) {
+        Switch toggle = new Switch(this);
+        clickable(setting(parent, title, toggle), () -> { if (toggle.isEnabled()) toggle.performClick(); });
+        return toggle;
+    }
+    private static String status(Map<String, String> data, String key) {
+        return data.containsKey(key + "_visible") ? "未生效" : pending(data, key);
+    }
     static String summary(Map<String, String> data) {
+        if (data.containsKey("block_ota_pending") || data.containsKey("block_cota_pending")) return "重启后生效";
+        if (data.containsKey("block_ota_visible") || data.containsKey("block_cota_visible")) return "有项目未生效";
         int count = ("1".equals(data.get("block_ota")) ? 1 : 0) + ("1".equals(data.get("block_cota")) ? 1 : 0);
         return count == 0 ? "未开启" : "已开启 " + count + " 项";
     }
     @Override void render(Map<String, String> data) {
+        hint(subtitle(ota), status(data,"block_ota"));
+        hint(subtitle(cota), status(data,"block_cota"));
         bind(ota, "block_ota", "1".equals(data.get("block_ota")), enable -> confirm("OTA", enable));
         bind(cota, "block_cota", "1".equals(data.get("block_cota")), enable -> confirm("COTA", enable));
     }

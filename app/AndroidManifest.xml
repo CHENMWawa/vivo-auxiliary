@@ -5,6 +5,7 @@
     <uses-permission android:name="io.github.chenmwawa.vivoauxiliary.permission.DIRECT" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <queries>
+        <package android:name="io.github.chenmwawa.vivoauxiliary.toolkit" />
         <package android:name="com.android.bluetooth" />
         <intent>
             <action android:name="android.intent.action.INSTALL_PACKAGE" />
@@ -23,15 +24,26 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="io.github.chenmwawa.vivoauxiliary.VAP" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <activity android:name=".CloudActivity" android:exported="false" />
         <activity android:name=".BluetoothActivity" android:exported="false" />
         <activity android:name=".CpuActivity" android:exported="false" />
         <activity android:name=".AnimationActivity" android:exported="false" />
+        <activity android:name=".TileSettingsActivity" android:theme="@android:style/Theme.NoDisplay" android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <service android:name=".CpuTileService" android:exported="true"
             android:label="@string/tile_cpu" android:icon="@drawable/ic_tile_cpu"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
         <service android:name=".DirectTileService" android:exported="true"
             android:label="@string/tile_direct" android:icon="@drawable/ic_tile_direct"

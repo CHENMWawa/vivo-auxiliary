@@ -8,6 +8,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.content.pm.PackageManager;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
@@ -18,6 +19,7 @@ import android.transition.TransitionSet;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
+import java.io.ByteArrayInputStream;
 import java.util.Map;
 
 public final class MainActivity extends OptionsScreen {
@@ -25,7 +27,7 @@ public final class MainActivity extends OptionsScreen {
     private boolean about;
     private View home, aboutPage;
     private Button homeNav, aboutNav;
-    private TextView cloud, cpu, bluetooth;
+    private TextView cloud, cpu, bluetooth, moduleVersion, toolkitVersion, animation;
     private LinearLayout defaults;
     private PatchPanel window, drm;
     private Bundle expanded;
@@ -39,42 +41,41 @@ public final class MainActivity extends OptionsScreen {
         LinearLayout main = column();
         home = page(pages, main);
         section(main, "个性化");
-        item(menu(main), "设置或导出开关机动画", this::chooseAnimation);
+        animation = item(menu(main), "设置或导出开关机动画", this::chooseAnimation);
 
         section(main, "系统增强");
+        LinearLayout entries = menu(main);
+        cpu = tileItem(entries, R.string.tile_cpu, CpuActivity.class, CpuTileService.class, R.drawable.ic_tile_cpu);
+        divider(entries);
+        bluetooth = tileItem(entries, R.string.tile_direct, BluetoothActivity.class, DirectTileService.class, R.drawable.ic_tile_direct);
+        divider(entries);
+        cloud = item(entries, "屏蔽云控", () -> open(CloudActivity.class));
+
         LinearLayout system = menu(main);
-        cloud = item(system, "屏蔽云控", () -> open(CloudActivity.class));
-        divider(system);
-        iris = toggle(system, "Iris 缓存复用");
-        divider(system);
         expanded = saved != null && saved.containsKey("expanded") ? saved.getBundle("expanded") : new Bundle();
+        iris = new Switch(this);
+        LinearLayout explanation = dropdown(system, "Iris 缓存复用", iris);
+        explanation.addView(text("Iris 是部分 vivo、iQOO 设备搭载的独立显示芯片。系统调节亮度时，可能会反复查询它的显示服务。\n\n开启后，系统会优先复用已有的服务连接，减少重复查询。", 14, muted, false));
+        divider(system);
         installer = new Switch(this);
-        installer.setContentDescription("解除默认安装器限制");
         defaults = dropdown(system, "解除默认安装器限制", installer);
         divider(system);
         window = new PatchPanel(this, system, PatchPanel.WINDOW);
         divider(system);
         drm = new PatchPanel(this, system, PatchPanel.DRM);
-        options(system, iris, installer, window.enabled, window.open, window.remove, drm.enabled, drm.open, drm.remove);
-
-        section(main, "硬件控制");
-        LinearLayout hardware = menu(main);
-        cpu = hardwareItem(hardware, R.string.tile_cpu, CpuActivity.class, CpuTileService.class, R.drawable.ic_tile_cpu);
-        divider(hardware);
-        bluetooth = hardwareItem(hardware, R.string.tile_direct, BluetoothActivity.class, DirectTileService.class, R.drawable.ic_tile_direct);
+        options(system, iris, installer, window.enabled, window.open, window.remove, window.toolkit,
+                drm.enabled, drm.open, drm.remove, drm.toolkit);
         buildAbout();
         navigate(saved != null && saved.getBoolean("about"));
+        if (saved == null && ToolkitLink.from(this, ToolkitLink.TOOL)) receive(getIntent());
     }
-    LinearLayout dropdown(LinearLayout parent, String label, View trailing) {
-        LinearLayout line = row(parent, label);
-        ((TextView) line.getChildAt(0)).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
-        line.addView(trailing);
+    LinearLayout dropdown(LinearLayout parent, String label, Switch control) {
+        LinearLayout line = setting(parent, label, control);
         TextView arrow = text("›", 22, muted, false);
         arrow.setGravity(Gravity.CENTER);
         arrow.setRotation(90);
         arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        arrow.setTranslationX(dp(8));
-        line.addView(arrow, dp(32), dp(44));
+        line.addView(arrow, 1, new LinearLayout.LayoutParams(dp(32), dp(44)));
         LinearLayout body = column();
         body.setPadding(dp(12), 0, 0, dp(12));
         parent.addView(body);
@@ -122,19 +123,34 @@ public final class MainActivity extends OptionsScreen {
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (result != RESULT_OK) return;
+        if (code == ToolkitLink.REQUEST) receive(data);
         if (code == PatchPanel.WINDOW) window.picked(data.getData());
         if (code == PatchPanel.DRM) drm.picked(data.getData());
     }
+    private void receive(Intent intent) {
+        byte[] pack = intent.getByteArrayExtra(ToolkitLink.DATA);
+        int type = intent.getIntExtra(ToolkitLink.TYPE, 0);
+        if (pack == null || (type != PatchPanel.WINDOW && type != PatchPanel.DRM)) return;
+        PatchPanel panel = type == PatchPanel.WINDOW ? window : drm;
+        panel.picked(() -> new ByteArrayInputStream(pack));
+    }
     private void open(Class<?> page) { startActivity(new Intent(this, page)); }
     private TextView item(LinearLayout parent, String title, Runnable click) {
-        LinearLayout line = row(parent, title);
-        TextView value = text("", 14, muted, false);
-        line.addView(value);
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(dp(52));
+        parent.addView(line);
+        LinearLayout words = column();
+        weighted(line, words);
+        words.addView(text(title, 16, ink, false));
+        TextView value = text("", 13, muted, false);
+        value.setVisibility(View.GONE);
+        words.addView(value);
         line.addView(text("  ›", 22, muted, false));
         clickable(line, click);
         return value;
     }
-    private TextView hardwareItem(LinearLayout parent, int label, Class<?> page, Class<?> service, int icon) {
+    private TextView tileItem(LinearLayout parent, int label, Class<?> page, Class<?> service, int icon) {
         String title = getString(label);
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
@@ -185,9 +201,14 @@ public final class MainActivity extends OptionsScreen {
         aboutPage = page(pages, info);
         LinearLayout project = card(info);
         project.addView(text("vivo Auxiliary", 24, ink, true));
-        TextView version = text(appVersion() + "  ·  ChatGPT", 14, muted, false);
-        version.setPadding(0, dp(6), 0, 0);
-        project.addView(version);
+        TextView author = text("ChatGPT", 14, muted, false);
+        author.setPadding(0, dp(4), 0, dp(12));
+        project.addView(author);
+        project.addView(text("管理应用　v" + appVersion(), 14, muted, false));
+        moduleVersion = text("KernelSU 模块　—", 14, muted, false);
+        toolkitVersion = text("", 14, muted, false);
+        project.addView(moduleVersion);
+        project.addView(toolkitVersion);
         link(project, "CHENMWawa/vivo-auxiliary");
         LinearLayout credits = card(info);
         credits.addView(text("蓝牙低延迟 · TWS Latency", 16, ink, true));
@@ -196,7 +217,7 @@ public final class MainActivity extends OptionsScreen {
         license.setPadding(0, 0, 0, dp(12));
         credits.addView(license);
         divider(credits);
-        TextView upstream = text("窗口与 DRM 功能 · BlassGO", 16, ink, true);
+        TextView upstream = text("截屏与 DRM 功能 · BlassGO", 16, ink, true);
         upstream.setPadding(0, dp(12), 0, 0);
         credits.addView(upstream);
         link(credits, "BlassGO/Android-FlagSecure-Disabler");
@@ -232,6 +253,13 @@ public final class MainActivity extends OptionsScreen {
     @Override protected void onResume() {
         super.onResume();
         if (defaults.getVisibility() == View.VISIBLE) readDefaults();
+        boolean linked = ToolkitLink.installed(this, ToolkitLink.TOOL);
+        window.toolkit(linked);
+        drm.toolkit(linked);
+        try {
+            String v = getPackageManager().getPackageInfo(ToolkitLink.TOOL, 0).versionName;
+            hint(toolkitVersion, "Auxiliary Toolkit　v" + v);
+        } catch (PackageManager.NameNotFoundException e) { hint(toolkitVersion, ""); }
         backend.observe(observer);
     }
     @Override protected void onPause() {
@@ -246,15 +274,20 @@ public final class MainActivity extends OptionsScreen {
     @Override void render(Map<String, String> data) {
         boot = "开机动画 · " + animationStatus(data, "boot");
         shut = "关机动画 · " + animationStatus(data, "shut");
-        cloud.setText(CloudActivity.summary(data));
+        hint(animation, data.containsKey("boot_animation_pending") || data.containsKey("shut_animation_pending") ? "重启后生效" : "");
+        hint(cloud, CloudActivity.summary(data));
+        moduleVersion.setText("KernelSU 模块　" + data.getOrDefault("module_version", "—"));
         window.render(data);
         drm.render(data);
-        cpu.setText(count(data.get("online")) + " / " + count(data.get("present")) + " 在线");
+        cpu.setText((data.containsKey("cpu_active") ? "已开启 · " : "")
+                + count(data.get("online")) + " / " + count(data.get("present")) + " 在线");
         boolean ready = data.containsKey("iris_ready");
+        hint(subtitle(iris), data.containsKey("iris_stale") ? "补丁未加载" : pending(data, "iris_cache"));
         bind(iris, "iris_cache", ready && "1".equals(data.get("iris_cache")), enable -> confirmIris(ready, enable));
         boolean selected = "1".equals(data.get("installer_choice"));
         boolean conflict = data.containsKey("window_conflict");
-        installer.setText(selected && (conflict || data.containsKey("installer_stale")) ? "未加载" : "");
+        hint(subtitle(installer), selected && (conflict || data.containsKey("installer_stale"))
+                ? "补丁未加载" : pending(data, "installer_choice"));
         installer.setEnabled(data.containsKey("installer_supported"));
         bind(installer, "installer_choice", selected, enable -> {
             if (conflict) toast("请先停用其他 services.jar 模块并重启");
@@ -270,8 +303,9 @@ public final class MainActivity extends OptionsScreen {
         return n;
     }
     private String animationStatus(Map<String, String> data, String slot) {
-        if (!data.containsKey(slot + "_file")) return "系统默认";
-        return "1".equals(data.get(slot + "_animation")) ? "自定义" : "已停用";
+        String state = !data.containsKey(slot + "_file") ? "系统默认"
+                : "1".equals(data.get(slot + "_animation")) ? "自定义" : "已停用";
+        return data.containsKey(slot + "_animation_pending") ? state + "（重启后生效）" : state;
     }
     private void confirmInstaller(Runnable enable) {
         show(new AlertDialog.Builder(this).setTitle("解除默认安装器限制？")
@@ -280,14 +314,13 @@ public final class MainActivity extends OptionsScreen {
                 .setNegativeButton("取消", null).setPositiveButton("确认开启", (d, w) -> enable.run()));
     }
     private void confirmIris(boolean ready, Runnable enable) {
-        String message = "原理与目的\n系统调节亮度时会获取 Pixelworks Iris 显示服务。此功能通过挂载本机 vivo-services.jar 的修改副本，调整 getService() 的查找顺序：已有 HIDL 服务引用时直接复用，避免反复查询 AIDL 服务。没有缓存时仍按原流程查找。"
-                + "\n\n验证范围\n仅在 iQOO 9（V2171A）、OriginOS 5 / Android 15、固件 PD2171_A_15.3.19.0.W10 上观察到亮度调节时复用同一 HIDL 引用。未测量功耗或延迟收益。"
-                + "\n\n风险\n方法匹配不代表设备已验证。其他机型或固件上开启可能导致亮度调节异常、系统不稳定，甚至无法开机。若无法启动，请在 KernelSU 安全模式下停用模块。";
         if (!ready) {
-            show(new AlertDialog.Builder(this).setTitle("当前框架未匹配 Iris 补丁")
-                    .setMessage("无法生成适用于本机的补丁，未开启。\n\n" + message).setNegativeButton("关闭", null));
+            show(new AlertDialog.Builder(this).setTitle("无法开启 Iris 缓存复用")
+                    .setMessage("当前系统的显示服务未匹配，无法生成本机补丁。").setNegativeButton("关闭", null));
             return;
         }
+        String message = "此功能会修改系统显示服务的调用逻辑，目前仅在 iQOO 9（OriginOS 5）上验证过服务复用。"
+                + "\n\n不兼容可能导致亮度调节异常、系统不稳定或无法开机。若无法启动，请通过 KernelSU 安全模式停用模块。";
         AlertDialog dialog = show(new AlertDialog.Builder(this).setTitle("开启 Iris 缓存复用？").setMessage(message)
                 .setNegativeButton("取消", null).setPositiveButton("确定", (d, w) -> enable.run()));
         Button ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);

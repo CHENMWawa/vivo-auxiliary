@@ -75,14 +75,14 @@ def application(target, name, code, label, *sources):
     print(apk)
 
 
-checks = compile_java('tests', *shared, *framework, Path('app/src/AnimationZip.java'),
+checks = compile_java('tests', *shared, *framework, Path('app/src/AnimationZip.java'), Path('app/src/CpuConfig.java'),
                       Path('toolkit/src/WindowDecompiler.java'), *sorted(Path('tests').glob('*.java')))
-for test in ('DirectPolicyTest', 'AnimationZipTest', 'WindowPlanTest', 'DrmPlanTest'):
+for test in ('CpuConfigTest', 'DirectPolicyTest', 'AnimationZipTest', 'WindowPlanTest', 'DrmPlanTest'):
     cmd('java', '-cp', checks, package + '.' + test)
 if env.get('TEST_SERVICES_JAR'):
     cmd('java', '-cp', checks, package + '.InstallerPatchTest', env['TEST_SERVICES_JAR'])
 application('app', 'vivo_Auxiliary', prop['versionCode'], version, *shared)
-application('toolkit', 'vivo_Auxiliary_Toolkit', '10102', 'v1.1.2', Path('app/src/Screen.java'))
+application('toolkit', 'vivo_Auxiliary_Toolkit', '10200', 'v1.2.0', Path('app/src/Screen.java'), Path('app/src/ToolkitLink.java'))
 payload = dex('bluetooth', *shared, *sorted(Path('bluetooth').glob('*.java'))).read_bytes()
 (build / 'bluetooth.inc').write_text('alignas(4) static const unsigned char dex[] = {' +
                                      ','.join(map(str, payload)) + '};\n')

@@ -3,7 +3,7 @@ package io.github.chenmwawa.vivoauxiliary;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 
-/** Only fixed commands, integers and validated SHA-256 digests cross su. File bytes travel over the pipe. */
+/** Command arguments are fixed tokens, numbers, URL-safe profile names or checked digests. File bytes travel over the pipe. */
 final class Module {
     private static final String CONTROL = "export ASH_STANDALONE=1; exec /data/adb/ksu/bin/busybox sh /data/adb/modules/vivo_auxiliary/control.sh ";
 

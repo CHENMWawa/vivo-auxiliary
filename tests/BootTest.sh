@@ -12,6 +12,7 @@ echo vendor-lib > "$T/root/vendor/lib/liboemcrypto.so"
 for src in "${1:-module}"/*.sh; do
     dest=$M/${src##*/}
     sed -e 's@/data/adb/vivo_auxiliary@"$T/data"@g' -e 's@/sys/devices/system/cpu@"$T/cpu"@g' \
+        -e 's@/dev/vivo_auxiliary_mounts@"$T/mounts"@g' -e 's@/system/app/@"$T/root/system/app/"@g' \
         -e 's@/dev/vivo_auxiliary_cpu@"$T/state"@g' -e 's@/system/bin/getprop @cat "$T"/@g' \
         -e 's@/system/framework/vivo-services.jar@"$T/stock.jar"@g' \
         -e 's@^FRAMEWORK=.*@FRAMEWORK="$T/base.jar"@' \
@@ -130,3 +131,61 @@ echo 0 > "$S/cpu6/online"
 ctl cpu-apply 0 6 7; core 4 1; core 6 0; core 7 0
 ctl cpu-restore; core 6 0; core 7 1; test ! -e "$D/cpu.conf"
 echo 'PASS re-read switches, CPU4, manual apply and selective restore'
+
+# The boot baseline survives manager refreshes. Undoing a change removes its marker.
+mounts
+ctl set block_ota 1
+sh "$M/control.sh" home | grep -qx 'block_ota_pending=1'
+ctl set block_ota 0
+if sh "$M/control.sh" home | grep -qx 'block_ota_pending=1'; then false; fi
+ctl set boot_animation 1; mounts
+mv "$D/media/bootanimation.zip" "$T/first"
+echo replacement > "$D/media/bootanimation.zip"
+sh "$M/control.sh" home | grep -qx 'boot_animation_pending=1'
+mounts
+if sh "$M/control.sh" home | grep -q '_pending=1'; then false; fi
+sh "$M/control.sh" media-delete boot | grep -qx 'boot_animation_pending=1'
+ctl set block_ota 1; mounts
+mkdir -p "$T/root/system/app/Updater"; touch "$T/root/system/app/Updater/update.apk"
+sh "$M/control.sh" home | grep -qx 'block_ota_visible=1'
+rm "$T/root/system/app/Updater/update.apk"
+echo 'PASS boot baseline, undo, visible OTA, animation replacement and deletion'
+
+P=$S/cpufreq/policy4
+mkdir -p "$P/stats"
+echo '4 5 6' > "$P/related_cpus"
+echo '400 600 800' > "$P/scaling_available_frequencies"
+echo 1000 > "$P/scaling_boost_frequencies"
+echo 400 > "$P/scaling_min_freq"; echo 800 > "$P/scaling_max_freq"
+limits() { test "$(cat "$P/scaling_min_freq"):$(cat "$P/scaling_max_freq")" = "$1:$2"; }
+sh "$M/control.sh" cpu-info | grep -qx 'policy=4|4 5 6|400|800|400 600 800 1000'
+ctl cpu-apply 1 @QQ 7 4:600:600; limits 600 600; core 7 0
+ctl cpu-apply 1 @QQ 7 4:1000:1000; limits 1000 1000
+ctl cpu-save 1 @Qg 4 4:400:400; limits 1000 1000; core 4 1
+ctl cpu-toggle; limits 400 800; core 7 1; test -f "$D/cpu.paused"
+echo 6 > "$T/sys.system_server.start_count"; : > "$T/delay"; boot; limits 400 800
+ctl cpu-toggle; limits 1000 1000; core 7 0
+sh "$M/control.sh" cpu-status | grep -qx 'last=QQ'
+echo 600 > "$P/scaling_min_freq"
+sh "$M/control.sh" cpu-status | grep -qx 'changed=1'
+limits 600 1000
+ctl cpu-stop; limits 400 800; ctl cpu-start; limits 1000 1000
+boot; limits 400 400; core 4 0; core 7 1
+test "$(wc -l < "$D/cpu.profiles")" -eq 2
+ctl cpu-delete QQ; test "$(wc -l < "$D/cpu.profiles")" -eq 1
+ctl cpu-apply 0 4:600:0; limits 600 800
+echo 1000 > "$P/scaling_max_freq"; ctl cpu-stop; limits 400 1000
+ctl cpu-apply 0 4:0:600; limits 400 600
+sh "$M/control.sh" cpu-apply 0 4:500:800 | grep -qx 'failed=p4'
+limits 400 600; grep -qx 'freq=4:0:600' "$D/cpu.last"
+ctl cpu-stop; limits 400 1000
+rm -f "$P/scaling_available_frequencies" "$P/scaling_boost_frequencies"
+printf '400 3\n600 0\n1000 17\n' > "$P/stats/time_in_state"
+sh "$M/control.sh" cpu-info | grep -qx 'policy=4|4 5 6|400|1000|400 600 1000'
+ctl cpu-start; limits 400 600; ctl cpu-restore; limits 400 1000
+sh "$M/control.sh" cpu-toggle | grep -qx 'empty=1'
+if ctl cpu-save 1 '4:600:0;false'; then false; fi
+if ctl cpu-save 0 '@Bad.Name'; then false; fi
+if ctl cpu-delete '.*'; then false; fi
+test -f "$D/cpu.profiles"; test ! -f "$T/state.on"
+echo 'PASS policy and boost steps, exact/one-sided limits, selective release, last applied vs saved, pause, boot, offline stats and invalid inputs'

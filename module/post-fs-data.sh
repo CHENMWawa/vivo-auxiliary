@@ -42,3 +42,14 @@ link_file shut_animation "$DATA/media/shutanimation.zip" media/shutanimation.zip
 window_mount
 . "$MOD/drm.sh"
 drm_mount
+
+# Volatile baseline for undoing a pending change, including after an app restart.
+umask 077
+{
+    if [ -f "$DATA/config" ]; then cat "$DATA/config"; fi
+    for dir in window drm; do
+        if [ -f "$DATA/$dir/info" ] && [ ! -f "$DATA/$dir/stale" ]; then
+            echo "$dir:$(cat "$DATA/$dir/info")"
+        fi
+    done
+} > /dev/vivo_auxiliary_mounts

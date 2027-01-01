@@ -19,6 +19,7 @@ public final class AnimationActivity extends Screen {
     private String slot, title;
     private File stored, draft;
     private Clip saved, pending;
+    private boolean reboot;
     private LinearLayout preview, controls, manage;
     private ImageView image;
     private TextView info, status;
@@ -53,6 +54,7 @@ public final class AnimationActivity extends Screen {
         busy("读取中…");
         async(() -> {
             var values = Module.options("home");
+            reboot = values.containsKey(slot+"_animation_pending");
             if (!values.containsKey(slot+"_file")) return null;
             try (var out = new FileOutputStream(stored)) { Module.transfer("media-read "+slot,null,out); }
             return new Clip(stored,"1".equals(values.get(slot+"_animation")));
@@ -66,7 +68,7 @@ public final class AnimationActivity extends Screen {
         stop();
         Clip clip = pending != null ? pending : saved;
         boolean enabled = saved != null && saved.enabled;
-        status.setText(pending != null ? "待应用" : enabled ? "自定义动画" : "系统默认");
+        status.setText(pending != null ? "待应用" : (enabled ? "自定义动画" : "系统默认") + (reboot ? " · 重启后生效" : ""));
         preview.setVisibility(clip == null ? View.GONE : View.VISIBLE);
         image.setImageBitmap(clip == null ? null : clip.first);
         if (clip != null) {
@@ -84,7 +86,7 @@ public final class AnimationActivity extends Screen {
     }
     private void change(String command,Runnable done) {
         busy("保存中…");
-        async(() -> Module.call(command), ok -> { done.run(); changed(); }, () -> fail("保存失败"));
+        async(() -> Module.options(command), data -> { done.run(); changed(data); }, () -> fail("保存失败"));
     }
     private void delete() {
         change("media-delete "+slot,() -> { saved = null; stored.delete(); });
@@ -98,10 +100,14 @@ public final class AnimationActivity extends Screen {
             return pending;
         }, clip -> {
             File old = stored; stored = draft; draft = old; draft.delete();
-            saved = clip; pending = null; changed();
+            saved = clip; pending = null;
+            async(() -> Module.options("home"), this::changed, () -> fail("已保存，无法刷新状态"));
         }, () -> fail("应用失败"));
     }
-    private void changed() { render(); toast("已保存，重启生效"); }
+    private void changed(java.util.Map<String, String> data) {
+        reboot = data.containsKey(slot+"_animation_pending");
+        render(); toast("已保存");
+    }
     private void fail(String cause) { render(); toast(cause); }
     private void document(int request) {
         stop();
