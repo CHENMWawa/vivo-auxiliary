@@ -1,96 +1,201 @@
 # vivo Auxiliary
 
-面向 vivo / iQOO OriginOS 的 KernelSU 增强模块，配套独立的原生 Android 管理应用。一个模块管理动画、系统更新、Iris 缓存、窗口截图限制、CPU 核心和蓝牙低延迟。
+为搭载 **OriginOS** 的 vivo / iQOO 设备设计。一个 KernelSU 模块搭配原生 Android 管理应用，集中管理开关机动画、系统更新、Iris 显示服务、窗口截图与 DRM 限制、CPU 核心和蓝牙低延迟。
 
-**当前为公开预测试版。** 前往 [Releases](https://github.com/CHENMWawa/vivo-auxiliary/releases) 下载同一版本的模块 ZIP 和管理 APK。可选的 **Auxiliary Toolkit** 有独立版本号，只在生成窗口数据包时需要。GitHub 自动生成的 Source code ZIP 不是安装包。
+[下载预发行版](https://github.com/CHENMWawa/vivo-auxiliary/releases) · [安装与升级](#安装与升级) · [功能指南](#功能指南) · [常见问题](#常见问题) · [从源码构建](#从源码构建)
+
+**全新安装时所有功能默认关闭。** 重启和覆盖升级均保留已有设置。
 
 ## 安装与升级
 
-- 开发环境：V2171A，OriginOS / Android 15，`PD2171_A_15.3.19.0.W10`，KernelSU 3.3.2，Hybrid Mount 6.2.5（VFS），Zygisk Next 1.5.2。管理应用 Android 14 起，蓝牙执行层为 ARM64，依赖 vivo 蓝牙接口。其他固件未验证。
-- 由 KernelSU 授予管理应用 Root 权限，供读取模块配置、管理动画和操作 CPU 使用。系统挂载需要挂载组件；只有蓝牙功能需要 Zygisk。
+### 下载哪些文件？
 
-1. 从 v1.0.0 升级前，先另存模块 `system/media/` 中要保留的两个动画 ZIP。新版不内置动画，不自动迁入旧资源或旧 CPU 配置。
-2. 如果使用独立的 TWS Latency，先暂停自动化，关闭已开启的直切或游戏场景，确认编码恢复，再取消它在 LSPosed 中的系统蓝牙作用域。两个应用可以并存，同一时间只使用一个执行端。旧 CPU 开机控制模块也应停用。
-3. 安装 `vivo_Auxiliary-版本.apk`，在 KernelSU 中安装或覆盖 `vivo_auxiliary-版本.zip`，重启后打开应用。模块 ID 为 `vivo_auxiliary`，应用 ID 为 `io.github.chenmwawa.vivoauxiliary`。
+在 [Releases](https://github.com/CHENMWawa/vivo-auxiliary/releases) 的 **Assets** 中下载同一版本的**管理 APK 和模块 ZIP**。只有生成数据包时才需要 Toolkit，它使用独立的版本号。
 
-## 功能
-
-**全新安装时所有功能默认关闭。** 仅在用户开启开关或确认应用资源后生效。重启保留选择。覆盖安装会保留已有配置；从 pre.2 及更早版本升级时，安装脚本会把旧版默认开启的项目记入配置，已有开关值优先。
-
-| 项目 | 初始设置 | 操作 |
+| 文件 | 用途 | 安装位置 |
 | --- | --- | --- |
-| 开机、关机动画 | 系统默认 | 各自导入、预览、应用、启停、导出和删除 |
-| 屏蔽 OTA、COTA | 分别关闭 | 仅覆盖 `system/app/Updater` 和 `system/app/COTA`，不改 PackageInstaller |
-| Iris 缓存复用 | 关闭 | 复用调节亮度时的 Iris HIDL 服务，未匹配时仅跳过此项 |
-| 窗口截图限制 | 未导入、默认关闭 | Toolkit 离线分析，管理应用导入后可启停、删除 |
-| DRM 限制 | 未导入、默认关闭 | Toolkit 离线分析，管理应用导入后可启停、删除 |
-| CPU 核心控制 | 无禁用配置，开机应用关闭 | 按最高频率分组，刷新状态、保存、立即应用和恢复 |
-| 蓝牙低延迟 | 不主动切换，自动化全关 | A2DP 直切、快捷磁贴和四项自动化 |
+| `vivo_Auxiliary-版本.apk` | 管理应用，配置功能并查看状态 | Android |
+| `vivo_auxiliary-版本.zip` | KernelSU 模块，执行配置 | KernelSU 管理器 |
+| `vivo_Auxiliary_Toolkit-版本.apk` | 可选，离线生成窗口或 DRM 数据包 | Android |
 
-### 动画与系统增强
+KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source code (zip)` 或 Toolkit 导出的 `*.vap.zip`。
 
-选择带根目录 `desc.txt` 的现成 Android 动画 ZIP，确认分辨率、帧率、帧数和大小，可在应用前播放缩略预览。支持按 `p`、`c`、`f` 段的帧序列、重复和停顿预览，不模拟完整系统渲染效果。应用和导出均保留 ZIP 原始字节，不制作动画或转码。关闭「使用自定义动画」可恢复系统默认并保留 ZIP；删除才会移除已保存的资源。
+### 环境要求
 
-动画、OTA、COTA 和 Iris 设置在重启后生效。配置与动画保存在 `/data/adb/vivo_auxiliary/`，独立于模块目录。`post-fs-data.sh` 和 `late-load.sh` 共用挂载前处理，按配置生成 `.replace` 和硬链接。开机和关机动画分别使用 `media/bootanimation.zip`、`media/shutanimation.zip`，无需常驻进程。
+- **基础环境**：运行 OriginOS 的 vivo / iQOO 设备，已安装 KernelSU。管理应用和 Toolkit 要求 Android 14 或更高版本。
+- **系统挂载**：动画和「系统增强」中的功能需要挂载组件。OTA / COTA 屏蔽还要求组件支持目录替换。
+- **蓝牙低延迟**：需要 ARM64 蓝牙进程和兼容的 vivo 蓝牙接口。只有这项功能依赖 Zygisk，无需 LSPosed 或 Shizuku。
 
-开启 OTA 或 COTA 屏蔽时，会提示元模块需要支持目录替换。已在 Hybrid Mount 6.2.5 的 VFS 模式下验证；其他模式若无效，可尝试将本模块切换为 VFS 后重启。模块不改动元模块设置，不检查机型。目标仅为 `/system/app/Updater` 和 `/system/app/COTA`。其他安装路径、独立的更新入口或 `/data/app` 中的更新副本不在这两条规则内。
+开发与实测环境：iQOO 9（V2171A），OriginOS 5 / Android 15，固件 `PD2171_A_15.3.19.0.W10`，KernelSU 3.3.2，Hybrid Mount 6.2.5（VFS），Zygisk Next 1.5.2。其他机型或固件的兼容性取决于具体功能。
+
+### 首次安装
+
+1. 安装管理 APK，在 KernelSU 管理器中安装同版模块 ZIP，然后重启。
+2. 打开 **vivo Auxiliary**，在 KernelSU 中授予管理应用 Root 权限。
+3. 按需开启功能。动画和系统增强项目可以一次配置多项，最后统一重启。
+
+<details>
+<summary>覆盖升级、旧版迁移与模块冲突</summary>
+
+- **常规升级**：直接覆盖安装管理 APK 和模块 ZIP，然后重启。模块配置和导入的资源保存在 `/data/adb/vivo_auxiliary/`，独立于模块安装目录。
+- **从 pre.2 或更早版本升级**：安装脚本会保留旧版默认生效的项目，优先采用你明确保存的开关值。
+- **从 v1.0.0 升级**：先另存旧模块 `system/media/` 下需要保留的动画 ZIP。新版不内置动画，也不自动迁入旧资源或独立 CPU 模块的配置。
+- **使用独立 CPU 控制模块**：停用旧模块的开机控制，避免两边同时操作核心。
+- **使用独立 TWS Latency**：先暂停自动化，退出直切或游戏场景，确认编码恢复，再取消它在 LSPosed 中的系统蓝牙作用域。两个管理应用可以共存，但同一时间只使用一个执行端。
+- **使用 FlagSecureDisabler 或其他覆盖 `services.jar` 的模块**：如需使用窗口截图功能，先停用冲突模块并重启，再用 Toolkit 分析。这一步可以和安装 Auxiliary 合并，只需重启一次。
+
+</details>
+
+## 功能指南
+
+| 应用分区 | 功能 | 何时生效 |
+| --- | --- | --- |
+| 个性化 | [开机动画、关机动画](#开机与关机动画) | 应用、停用或删除后重启 |
+| 系统增强 | [屏蔽 OTA、COTA 更新](#ota-与-cota-更新) | 两项独立设置，重启生效 |
+| 系统增强 | [Iris 缓存复用](#iris-缓存复用) | 确认开启或关闭后重启 |
+| 系统增强 | [窗口截图限制、DRM 限制](#窗口截图限制与-drm-限制) | 各自使用本机数据包，变更后重启 |
+| 硬件控制 | [CPU 核心控制](#cpu-核心控制) | 立即应用，或在下次开机时应用 |
+| 硬件控制 | [蓝牙低延迟](#蓝牙低延迟) | 手动切换或由自动化规则触发 |
+
+### 开机与关机动画
+
+分别进入「开机动画」或「关机动画」，选择「导入 ZIP」，核对分辨率、帧率和帧数。可以先播放预览，确认后再点「应用动画」。**仅导入或预览不会替换当前动画。**
+
+- 使用根目录含 `desc.txt` 的 Android 动画 ZIP。预览支持 `p`、`c`、`f` 分段、重复和停顿，不模拟完整的系统渲染效果。
+- 关闭「使用自定义动画」可恢复系统默认并保留文件。需要备份时选择「导出 ZIP」；只有「删除动画」会移除已保存的资源。
+- 应用和导出均保留原始 ZIP，不转码。开机与关机资源分别保存为 `media/bootanimation.zip` 和 `media/shutanimation.zip`。
+
+### OTA 与 COTA 更新
+
+两个开关独立工作。模块通过目录替换让系统扫描应用时看不到目标 APK，不修改系统安装器，也不拦截网络请求。
+
+| 开关 | 目标目录 |
+| --- | --- |
+| 屏蔽 OTA 更新 | `/system/app/Updater` |
+| 屏蔽 COTA 更新 | `/system/app/COTA` |
+
+屏蔽不检查机型。其他安装路径、`/data/app` 中的更新副本和独立更新入口不在这两条规则内。已在 Hybrid Mount 6.2.5 的 **VFS** 模式下验证；模块不会强制切换挂载模式。
 
 ### Iris 缓存复用
 
-每次从关闭切换到开启时，先阅读风险提示 5 秒，再点「确定」。关闭不需等待。调节亮度时，若已持有 Pixelworks Iris 的 HIDL 引用，则复用该引用，避免反复查询 AIDL 服务；无缓存时保留原查找流程。仅在 iQOO 9（V2171A）OriginOS 5 / Android 15 `PD2171_A_15.3.19.0.W10` 上观察到复用，未测量功耗或延迟收益。未验证的设备或固件可能出现亮度异常、系统不稳定或无法启动；必要时通过 KernelSU 安全模式停用模块。
+调节亮度时，如果系统已经持有 Pixelworks Iris 的 HIDL 服务引用，就直接复用，避免重复查询 AIDL 服务。没有缓存时仍按原流程查找。实测设备上观察到了引用复用，**未测量功耗或延迟收益**。
 
-不按机型、版本号或固定固件摘要放行。安装时由 [IrisPatch](iris/IrisPatch.java) 在本机 `vivo-services.jar` 的未压缩标准 DEX 中识别 `DisplayEnhanceIrisConfig.getService()`、服务字段和分支。匹配后生成本机副本，安装结束移除辅助 DEX。无法匹配时仅跳过 Iris，不向未知偏移写入。启动时只挂载与本机输入或产物对应的副本；系统框架改变后需重新安装模块。仓库和发行包均不含厂商 JAR。
+安装时，[IrisPatch](iris/IrisPatch.java) 在本机 `vivo-services.jar` 中匹配 `DisplayEnhanceIrisConfig.getService()` 的字段与分支，生成本机副本。匹配依据是方法结构，不是机型或固定固件版本。无法匹配时仅跳过 Iris；系统框架变化后需要重新安装模块。
 
-### 窗口截图限制 · Toolkit 1.1.0
+每次开启前需阅读风险提示 5 秒，再点「确定」。关闭无需等待。其他固件即使匹配成功，也可能出现亮度异常、系统不稳定或无法启动。
 
-1. 若有 FlagSecureDisabler 或其他覆盖 `services.jar` 的模块，先在 KernelSU 停用，再重启。可以与安装 Auxiliary 模块共用这次重启。
-2. 安装可选的 `vivo_Auxiliary_Toolkit-v1.1.0.apk`，打开「反编译并分析」。匹配后选择「导出 Auxiliary 数据包」，通过系统文件选择器保存 `Window-xxxxxxxx.vap.zip`。Toolkit 不使用 Root、无需网络、无常驻服务。
-3. 在主应用的「系统增强 → 窗口截图限制」导入该文件。确认开启并重启。导入后可卸载 Toolkit。停用保留本机补丁，删除清除补丁；修改重启生效。数据包不是 KernelSU 安装包。
+### 窗口截图限制与 DRM 限制
 
-此项为**全局窗口策略**，启用后原本受 `FLAG_SECURE` 保护的窗口内容可能进入截图或录屏。它不修改 DRM、截图事件通知、设备策略和敏感内容检查，不保证所有界面都能录制。框架不兼容可能影响启动；若无法正常开机，使用 KernelSU 安全模式停用模块。
+两项功能独立，使用不同的数据包。**Auxiliary Toolkit 1.1.0** 在本机离线分析，不需要 Root、网络或常驻服务。完成导入后可以卸载 Toolkit。
 
-### DRM 限制
+| 项目 | Toolkit 操作 | 导出文件 | 影响范围 |
+| --- | --- | --- | --- |
+| 窗口截图限制 | 反编译并分析 | `Window-xxxxxxxx.vap.zip` | 全局窗口策略。原受 `FLAG_SECURE` 保护的内容可能出现在截图或录屏中 |
+| DRM 限制 | 扫描并分析 | `Drm-xxxxxxxx.vap.zip` | 可能导致受保护媒体降级或无法播放，兼容性问题也可能影响系统启动 |
 
-安装 Toolkit 1.1.0 后，在「DRM 限制」中点击「扫描并分析」。Toolkit 检查 `/system/lib/liboemcrypto.so`、`/system/lib64/liboemcrypto.so`、`/vendor/lib/liboemcrypto.so`、`/vendor/lib64/liboemcrypto.so`，记录存在文件的 SHA-256，并可导出 `Drm-xxxxxxxx.vap.zip`。在主应用的「系统增强 → DRM 限制」导入，确认开启并重启。停用保留本机数据包，删除清除补丁；修改重启生效。导入后可卸载 Toolkit，数据包不是 KernelSU 安装包。
+1. 在 Toolkit 中选择对应项目，分析成功后点「导出 Auxiliary 数据包」。
+2. 在管理应用的「系统增强」中进入同名项目，点「导入 Toolkit 数据包」，选择刚导出的文件。
+3. 阅读提示，确认开启后重启。日后停用会保留本机数据，删除才会清除对应补丁。
 
-此功能以空文件覆盖本机的 `liboemcrypto.so`，使 DRM 保护失效，受保护媒体可能降级或无法播放。此方式为强制替换，并非原生修复；系统不兼容可能影响启动。若无法正常开机，使用 KernelSU 安全模式停用模块。数据包只记录四个路径的存在状态和 SHA-256，不含库文件。模块在挂载前核对本机库；系统更新后若不再匹配，需重新生成数据包。
+窗口功能本身不改变 DRM、截图事件通知、设备策略或敏感内容检查，不保证所有界面都能录制。窗口分析仅支持符合当前匹配规则的未压缩标准 DEX，不支持 DEX 041 容器。
 
-Toolkit 是专用离线分析工具：窗口部分只还原目标窗口判断、显示对应的指令和表达式；DRM 部分只检查上述四个路径并显示文件大小。窗口 VAP 只记录两个 SHA-256 和三项定位数据；DRM VAP 只记录四个路径的存在状态和 SHA-256。数据包不含厂商代码或库文件，也不接受脚本、任意写入指令或整包 JAR。管理应用在本机核对方法、字段或库哈希，生成并校验产物，模块在挂载前检查框架版本、库哈希和窗口模块冲突。系统更新后若不再匹配，需重新生成对应数据包。
+<details>
+<summary>数据包里有什么？</summary>
 
-窗口匹配目前验证样本为上述 OriginOS 5 / Android 15 固件，支持符合当前匹配规则的标准、未压缩 DEX；不支持 DEX 041 容器。自定义资源目录 `window/`、`drm/` 位于 `/data/adb/vivo_auxiliary/`。源码见 [toolkit/](toolkit/) 和 [framework/](framework/)。
+窗口数据包记录两个 SHA-256 摘要和三项定位数据。DRM 数据包记录目标库的存在状态和 SHA-256 摘要。两者都不包含厂商代码、完整 JAR、库文件或可执行脚本。
 
-### CPU
+管理应用会核对本机文件，模块在挂载前再次检查兼容性。系统更新后若提示「补丁未加载」，请在当前系统上重新生成对应数据包。相关资源分别保存在 `/data/adb/vivo_auxiliary/window/` 和 `/data/adb/vivo_auxiliary/drm/`。
 
-勾选表示**要禁用**的核心。保存配置不会更改当前状态；「保存并立即应用」按配置切换。开启「开机自动应用」后，在 Android 启动完成 15 秒后执行一次，不持续锁核。若 KernelSU 在等待期间触发软重启，上一轮回调作废，新一轮启动完成后重新计时。最近一次开机应用的目标、失败项和执行后在线列表记录在 `/dev/vivo_auxiliary_cpu.log`。
+</details>
 
-「清空配置并恢复」仅恢复本次启动中由此模块关闭的核心。有 `online` 节点的 CPU 均可选，CPU4 无特殊规则。能否切换由内核决定，以读回状态为准。
+### CPU 核心控制
+
+**勾选表示要禁用的核心，不表示当前在线。** 核心按最高频率分组，实际状态以刷新后的「在线 / 离线」为准。只有提供 `online` 节点的核心可以切换，最终由内核决定是否允许。
+
+| 操作 | 结果 |
+| --- | --- |
+| 保存配置 | 只保存核心选择和「开机自动应用」开关，不改变当前状态 |
+| 保存并立即应用 | 保存配置，并立即按选择切换核心 |
+| 清空配置并恢复 | 删除配置，仅恢复本次启动中由 Auxiliary 关闭的核心 |
+
+开启「开机自动应用」并保存后，模块在 Android 启动完成 15 秒后执行一次，不持续锁核。若等待期间 KernelSU 触发软重启，模块会等新一轮启动完成后重新计时。最近一次开机应用的目标、失败项和执行后在线列表见 `/dev/vivo_auxiliary_cpu.log`。
 
 ### 蓝牙低延迟
 
-将 A2DP 耳机选为当前媒体输出。开启前记下原编码，开启后检查厂商低延迟状态和 SBC，关闭后核对原设备与原编码。通话和 LE Audio 不使用这条路径。快捷磁贴可在蓝牙页添加。
+先将 A2DP 耳机设为当前媒体输出，再进入「硬件控制 → 蓝牙低延迟」。可在页面内切换，也可点「添加蓝牙低延迟磁贴」，从控制中心操作。通话和 LE Audio 不使用这条路径。
 
-- 规则：始终开启、指定应用在前台时开启、意外掉落时恢复、成为活动媒体输出时开启。按应用规则需要系统「使用情况访问」权限。手动关闭会暂停自动化，点击恢复或手动开启可继续。
-- `zygisk/arm64-v8a.so` 在 `com.android.bluetooth` 主进程中加载内嵌 DEX，通过蓝牙应用类加载器访问 `GameModeManager.mSbcLL`、`SbcLowLatancy` 和 `A2dpService`。调用厂商切换接口后结合 pending、低延迟标志和实际编码确认结果。只读取系统游戏状态，不模拟游戏场景。
-- 管理页和磁贴共用状态，通过定向有序广播通信。蓝牙进程读取规则和前台命中结果，无需 LSPosed、Shizuku 或独立 Root 服务。
+在「设置规则」中可选择：
 
-## 构建
+- 始终开启
+- 指定应用在前台时开启（需要「使用情况访问」权限）
+- 低延迟意外掉落时恢复
+- 蓝牙音频设备成为媒体输出时开启
 
-JDK 17+、Python 3、`aapt` 和 `zipalign` 需在 PATH 中。设置以下环境变量，然后在仓库根目录执行 `python3 build.py`。
+**手动关闭会暂停自动化。** 点「恢复自动化」或手动开启即可继续。
 
-| 环境变量 | 内容 |
+切换时，模块结合厂商低延迟标志、切换状态和实际 SBC 编码判断结果。首次使用建议记下原编码，关闭后在同一耳机上核对是否恢复。
+
+## 常见问题
+
+| 现象 | 先检查什么 |
 | --- | --- |
-| `ANDROID_JAR` | SDK 35 的 `android.jar` |
-| `RES_JAR` | 可选，供 `aapt` 打包资源，默认同上；本次使用 SDK 34 |
-| `D8_JAR` | 含 D8 的 R8 JAR，本次使用 8.7.18 |
+| 首页开关灰色，出现「读取模块配置」 | 确认模块已启用且安装后已重启。在 KernelSU 中给 **vivo Auxiliary** 授予 Root 权限，再点「读取模块配置」。Toolkit 不需要授权。 |
+| OTA / COTA 开启后仍能检查更新 | 核对[更新应用的目录](#ota-与-cota-更新)，检查元模块是否支持目录替换。使用 Hybrid Mount 时可将本模块切换为 VFS 后重启。 |
+| 窗口页显示「其他模块占用」 | 停用其他覆盖 `services.jar` 的模块并重启，再重新分析。 |
+| 重启后 CPU 状态与勾选不同 | 确认已开启并保存「开机自动应用」。进入桌面约 30 秒后先刷新，再对照启动日志，避免手动应用覆盖现场。 |
+| 系统更新后补丁不再匹配 | Iris 重新安装模块；窗口或 DRM 项目用 Toolkit 重新生成本机数据包。 |
+
+**如果设备无法正常启动，请进入 KernelSU 安全模式，停用 vivo Auxiliary 后重启。**
+
+## 从源码构建
+
+<details>
+<summary>工具链、环境变量与构建命令</summary>
+
+将 JDK 17+、Python 3、`aapt` 和 `zipalign` 加入 `PATH`，再配置以下环境变量：
+
+| 变量 | 内容 |
+| --- | --- |
+| `ANDROID_JAR` | Android SDK 35 的 `android.jar` |
+| `RES_JAR` | 可选，供 `aapt` 打包资源，默认使用 `ANDROID_JAR`；开发环境使用 SDK 34 |
+| `D8_JAR` | 包含 D8 的 R8 JAR，开发环境使用 8.7.18 |
 | `APK_SIGNER` | `apksigner.jar` |
 | `CXX` | Android ARM64 C++ 编译器，例如 NDK 的 `aarch64-linux-android34-clang++` |
-| `APK_KEYSTORE`、`APK_PASS_FILE` | 自备的单条目密钥库和口令文件路径，保存在仓库外，覆盖升级需使用同一签名 |
+| `APK_KEYSTORE`、`APK_PASS_FILE` | 自备单条目密钥库和口令文件的路径。放在仓库外，覆盖升级需使用相同签名 |
 
-主版本来自 `module/module.prop`，Toolkit 独立版本在 `build.py`。构建运行蓝牙策略、动画 ZIP 时间线和 VAP 读写测试，再生成管理 APK、Toolkit APK 和内嵌蓝牙 DEX 的模块 ZIP，产物在 `dist/`。`build/` 每次重新生成。另可在仓库根目录执行 `sh tests/BootTest.sh`（需 `flock`），用临时文件模拟开关、CPU 节点和 Android 启动时序。
+在仓库根目录执行：
 
-## 来源
+```sh
+python3 build.py
+```
 
-- 模块作者：ChatGPT。动画和 CPU 功能源自 Chenmw 的 `custom_boot_shutdown_animation` 与 `chenmw_cpu4`，更新屏蔽和 Iris 源自 Operit 的 `vivo_ota_cota_block` 与 `iris_hidl_cache`。
-- 蓝牙逻辑、磁贴及原生界面基于 [TWS Latency v0.3.0](https://github.com/CHENMWawa/tws-latency/tree/v0.3.0) 修改，保留 [Apache-2.0 许可](LICENSE-TWS.txt) 与[修改声明](NOTICE.txt)。
-- 窗口与 DRM 功能的方案来自 BlassGO 的 [Android FlagSecure Disabler](https://github.com/BlassGO/Android-FlagSecure-Disabler)，感谢原作者。Toolkit、VAP 与数据包由本项目独立实现，参考 [AOSP DEX 格式](https://source.android.com/docs/core/runtime/dex-format)。
-- [Zygisk API v4](https://github.com/topjohnwu/zygisk-module-sample/tree/7bb941ac8edfcffd1d23761e401c45ca95409dc1) 头文件保留原作者声明及许可。
+构建脚本会重新生成 `build/`，运行蓝牙策略、动画时间线和两类 VAP 数据包测试，然后将管理 APK、Toolkit APK 和模块 ZIP 输出到 `dist/`。模块与管理应用共用 [module.prop](module/module.prop) 中的版本，Toolkit 版本在 [build.py](build.py) 中独立设置。
+
+另可运行 `sh tests/BootTest.sh`（需要 `flock`），通过临时文件模拟配置、挂载前处理和 CPU 启动时序。
+
+</details>
+
+<details>
+<summary>源码目录</summary>
+
+| 目录 | 职责 |
+| --- | --- |
+| [app/](app/) | 原生管理界面、快捷磁贴、Root 命令与资源传输 |
+| [module/](module/) | KernelSU 安装、挂载前处理、配置与 CPU 控制 |
+| [toolkit/](toolkit/) · [framework/](framework/) | 离线分析、数据包格式与本机校验 |
+| [iris/](iris/) | 安装时生成 Iris 补丁 |
+| [native/](native/) · [bluetooth/](bluetooth/) · [shared/](shared/) | Zygisk 入口、蓝牙执行端、通信协议与自动化策略 |
+| [tests/](tests/) | Java 单元测试与 Shell 启动模拟 |
+
+- 模块 ID：`vivo_auxiliary`
+- 管理应用 ID：`io.github.chenmwawa.vivoauxiliary`
+- Toolkit ID：`io.github.chenmwawa.vivoauxiliary.toolkit`
+
+</details>
+
+## 致谢与许可
+
+- 感谢 BlassGO 的 [Android FlagSecure Disabler](https://github.com/BlassGO/Android-FlagSecure-Disabler) 为窗口功能提供灵感和 DRM 处理方案。Toolkit 和 VAP 数据包由本项目独立实现，窗口分析参考 [AOSP DEX 格式](https://source.android.com/docs/core/runtime/dex-format)。
+- [Zygisk API v4](https://github.com/topjohnwu/zygisk-module-sample/tree/7bb941ac8edfcffd1d23761e401c45ca95409dc1) 头文件保留原作者声明与许可。
+
+组件来源、修改说明及相关许可见 [NOTICE.txt](NOTICE.txt) 和 [LICENSE-TWS.txt](LICENSE-TWS.txt)。
