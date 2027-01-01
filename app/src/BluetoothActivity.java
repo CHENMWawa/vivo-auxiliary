@@ -47,7 +47,10 @@ public final class BluetoothActivity extends Screen {
         status = text("", 25, ink, true); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); words.addView(status);
         detail = text("", 14, muted, false); detail.setPadding(0, dp(11), 0, dp(9)); hero.addView(detail);
         LinearLayout buttons = new LinearLayout(this); hero.addView(buttons);
-        primary = action("检查状态", backend::primary); weighted(buttons, primary);
+        primary = action("检查状态", () -> {
+            if (backend.state().state == BackendState.DISABLED) startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+            else backend.primary();
+        }); weighted(buttons, primary);
         refresh = action("刷新", backend::refresh);
         LinearLayout.LayoutParams ref = new LinearLayout.LayoutParams(-2, -2); ref.setMarginStart(dp(8)); buttons.addView(refresh, ref);
         style(refresh, surface2, ink);
@@ -87,7 +90,8 @@ public final class BluetoothActivity extends Screen {
         indicator.setImageTintList(ColorStateList.valueOf(current.active() ? good : attention ? amber : muted));
         indicator.setImageAlpha(current.working() ? 0 : 255);
         progress.setVisibility(current.working() ? View.VISIBLE : View.GONE);
-        primary.setText(current.action == Protocol.ON ? "开启" : current.action == Protocol.OFF ? "关闭" : "检查状态");
+        primary.setText(current.state == BackendState.DISABLED ? "蓝牙设置"
+                : current.action == Protocol.ON ? "开启" : current.action == Protocol.OFF ? "关闭" : "检查状态");
         style(primary, accent, onAccent);
         primary.setEnabled(!backend.busy()); refresh.setEnabled(!backend.busy());
         refresh.setVisibility(current.action >= 0 ? View.VISIBLE : View.GONE);

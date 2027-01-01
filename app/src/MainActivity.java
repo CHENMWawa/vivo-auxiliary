@@ -4,6 +4,7 @@ package io.github.chenmwawa.vivoauxiliary;
 
 import android.app.AlertDialog;
 import android.app.StatusBarManager;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -11,6 +12,9 @@ import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.CountDownTimer;
+import android.transition.AutoTransition;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
@@ -21,7 +25,10 @@ public final class MainActivity extends OptionsScreen {
     private boolean about;
     private View home, aboutPage;
     private Button homeNav, aboutNav;
-    private TextView cloud, cpu, bluetooth, window, drm;
+    private TextView cloud, cpu, bluetooth;
+    private LinearLayout defaults;
+    private PatchPanel window, drm;
+    private Bundle expanded;
     private Switch iris, installer;
     private String boot = "开机动画", shut = "关机动画";
     private final Runnable observer = () -> bluetooth.setText(backend.state().state.title);
@@ -40,12 +47,15 @@ public final class MainActivity extends OptionsScreen {
         divider(system);
         iris = toggle(system, "Iris 缓存复用");
         divider(system);
-        installer = toggle(system, "解除默认安装器限制");
+        expanded = saved != null && saved.containsKey("expanded") ? saved.getBundle("expanded") : new Bundle();
+        installer = new Switch(this);
+        installer.setContentDescription("解除默认安装器限制");
+        defaults = dropdown(system, "解除默认安装器限制", installer);
         divider(system);
-        window = item(system, "窗口截图限制", () -> open(WindowActivity.class));
+        window = new PatchPanel(this, system, PatchPanel.WINDOW);
         divider(system);
-        drm = item(system, "DRM 限制", () -> open(DrmActivity.class));
-        options(system, iris, installer);
+        drm = new PatchPanel(this, system, PatchPanel.DRM);
+        options(system, iris, installer, window.enabled, window.open, window.remove, drm.enabled, drm.open, drm.remove);
 
         section(main, "硬件控制");
         LinearLayout hardware = menu(main);
@@ -54,6 +64,66 @@ public final class MainActivity extends OptionsScreen {
         bluetooth = hardwareItem(hardware, R.string.tile_direct, BluetoothActivity.class, DirectTileService.class, R.drawable.ic_tile_direct);
         buildAbout();
         navigate(saved != null && saved.getBoolean("about"));
+    }
+    LinearLayout dropdown(LinearLayout parent, String label, View trailing) {
+        LinearLayout line = row(parent, label);
+        ((TextView) line.getChildAt(0)).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        line.addView(trailing);
+        TextView arrow = text("›", 22, muted, false);
+        arrow.setGravity(Gravity.CENTER);
+        arrow.setRotation(90);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        arrow.setTranslationX(dp(8));
+        line.addView(arrow, dp(32), dp(44));
+        LinearLayout body = column();
+        body.setPadding(dp(12), 0, 0, dp(12));
+        parent.addView(body);
+        Runnable display = () -> {
+            boolean visible = expanded.getBoolean(label);
+            body.setVisibility(visible ? View.VISIBLE : View.GONE);
+            arrow.setScaleX(visible ? -1 : 1);
+            line.setStateDescription(visible ? "已展开" : "已收起");
+        };
+        display.run();
+        clickable(line, () -> {
+            TransitionManager.beginDelayedTransition((LinearLayout) parent.getParent(),
+                    new AutoTransition().setOrdering(TransitionSet.ORDERING_TOGETHER).setDuration(160));
+            expanded.putBoolean(label, !expanded.getBoolean(label));
+            display.run();
+            if (body == defaults && body.getVisibility() == View.VISIBLE) readDefaults();
+        });
+        return body;
+    }
+    private void readDefaults() {
+        async(() -> InstallerDefaults.find(getPackageManager()), this::showDefaults, () -> {
+            defaults.removeAllViews();
+            defaults.addView(text("无法读取默认安装器", 14, muted, false));
+        });
+    }
+    private void showDefaults(Map<String, String> apps) {
+        defaults.removeAllViews();
+        if (apps.isEmpty()) {
+            defaults.addView(text("未设置默认安装器。解除限制后，打开 APK 时可勾选「设为默认」。", 14, muted, false));
+            return;
+        }
+        apps.forEach((pkg, name) -> {
+            TextView current = text("默认安装器 · " + name, 14, muted, false);
+            current.setPadding(0, dp(4), 0, 0);
+            defaults.addView(current);
+            wide(defaults, "去系统设置清除默认值", () -> {
+                try { startActivity(InstallerDefaults.settings(pkg)); }
+                catch (ActivityNotFoundException e) { toast("系统没有提供默认打开方式页面"); }
+            });
+        });
+        TextView hint = text("清除后，再打开 APK 重新选择。", 13, muted, false);
+        hint.setPadding(0, dp(8), 0, 0);
+        defaults.addView(hint);
+    }
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (result != RESULT_OK) return;
+        if (code == PatchPanel.WINDOW) window.picked(data.getData());
+        if (code == PatchPanel.DRM) drm.picked(data.getData());
     }
     private void open(Class<?> page) { startActivity(new Intent(this, page)); }
     private TextView item(LinearLayout parent, String title, Runnable click) {
@@ -161,6 +231,7 @@ public final class MainActivity extends OptionsScreen {
     }
     @Override protected void onResume() {
         super.onResume();
+        if (defaults.getVisibility() == View.VISIBLE) readDefaults();
         backend.observe(observer);
         observer.run();
         backend.refresh();
@@ -171,14 +242,15 @@ public final class MainActivity extends OptionsScreen {
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putBoolean("about", about);
+        out.putBundle("expanded", expanded);
         super.onSaveInstanceState(out);
     }
     @Override void render(Map<String, String> data) {
         boot = "开机动画 · " + animationStatus(data, "boot");
         shut = "关机动画 · " + animationStatus(data, "shut");
         cloud.setText(CloudActivity.summary(data));
-        window.setText(WindowActivity.summary(data));
-        drm.setText(DrmActivity.summary(data));
+        window.render(data);
+        drm.render(data);
         cpu.setText(count(data.get("online")) + " / " + count(data.get("present")) + " 在线");
         boolean ready = data.containsKey("iris_ready");
         bind(iris, "iris_cache", ready && "1".equals(data.get("iris_cache")), enable -> confirmIris(ready, enable));
@@ -205,7 +277,7 @@ public final class MainActivity extends OptionsScreen {
     }
     private void confirmInstaller(Runnable enable) {
         show(new AlertDialog.Builder(this).setTitle("解除默认安装器限制？")
-                .setMessage("请先停用 InxLocker 等安装重定向功能。重启后打开普通 APK，在系统提供的候选中选择可信安装器。文件管理和下载入口可能需要分别选择。"
+                .setMessage("请先停用 InxLocker 等安装重定向功能。开启并重启后，打开普通 APK 即可选择安装器。如需记住选择，先勾选「设为默认」。"
                         + "\n\n此实验功能修改本机 services.jar 副本中的原厂安装器优先级例外，对所有用户生效。不接管卸载或安装会话确认。框架不兼容可能导致无法启动，可经 KernelSU 安全模式停用模块。")
                 .setNegativeButton("取消", null).setPositiveButton("确认开启", (d, w) -> enable.run()));
     }

@@ -8,7 +8,7 @@ enum BackendState {
     OFF("已关闭"), ON("已开启"), PENDING("等待蓝牙切换"),
     CLEANUP("待恢复"), EXTERNAL("其他入口已开启"), BUSY("蓝牙忙"),
     NO_ROUTE("无蓝牙媒体输出"), BLOCKED("暂不可切换"),
-    OFFLINE("蓝牙服务未应答"),
+    DISABLED("蓝牙未开启"), OFFLINE("蓝牙服务未应答"),
     FAILED("操作未确认");
 
     final String title;

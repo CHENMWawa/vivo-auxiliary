@@ -10,7 +10,7 @@ import java.lang.reflect.Method;
 
 /** Resolve vendor APIs inside the Bluetooth app, not against the manager's SDK stubs. */
 final class VivoA2dp {
-    private final Method manager, service, active, status, property;
+    private final Method manager, service, active, status, connection, property;
     private final Field latency;
     private CodecSwitch codecSwitch;
 
@@ -22,6 +22,10 @@ final class VivoA2dp {
         service = VendorMembers.method(a2dp, "getA2dpService");
         active = VendorMembers.method(a2dp, "getActiveDevice");
         status = VendorMembers.method(a2dp, "getCodecStatus", BluetoothDevice.class);
+        Method state;
+        try { state = VendorMembers.method(a2dp, "getConnectionState", BluetoothDevice.class); }
+        catch (NoSuchMethodException missing) { state = null; }
+        connection = state;
         property = Class.forName("android.os.SystemProperties").getMethod("getBoolean", String.class, boolean.class);
     }
 
@@ -64,14 +68,9 @@ final class VivoA2dp {
         return config == null ? -1 : config.getCodecType();
     }
     boolean released(Object svc, BluetoothDevice original, int baseline) throws ReflectiveOperationException {
-        if (svc == null) return true;
-        try {
-            Method connection = VendorMembers.method(svc.getClass(), "getConnectionState", BluetoothDevice.class);
-            if ((int) connection.invoke(svc, original) == BluetoothProfile.STATE_DISCONNECTED) return true;
-        } catch (NoSuchMethodException ignored) {
-            // Without a disconnect signal, require confirmation of the original codec.
-        }
-        return codec(svc, original) == baseline;
+        // Without a disconnect signal the original codec must be confirmed.
+        return svc == null || (connection != null && (int) connection.invoke(svc, original) == BluetoothProfile.STATE_DISCONNECTED)
+                || codec(svc, original) == baseline;
     }
     boolean switchCodec(Route route, boolean closing) throws ReflectiveOperationException {
         if (!route.device().equals(active.invoke(route.service())) || codecSwitch.pending.getBoolean(route.impl())) return false;

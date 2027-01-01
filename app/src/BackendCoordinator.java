@@ -4,6 +4,7 @@ package io.github.chenmwawa.vivoauxiliary;
 
 import android.app.BroadcastOptions;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -21,6 +22,7 @@ import static io.github.chenmwawa.vivoauxiliary.Protocol.*;
 final class BackendCoordinator {
     private static BackendCoordinator instance;
     private final Context app;
+    private final BluetoothAdapter adapter;
     final SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final LinkedHashSet<Runnable> listeners = new LinkedHashSet<>();
@@ -35,12 +37,14 @@ final class BackendCoordinator {
     }
     private BackendCoordinator(Context context) {
         app = context;
+        adapter = app.getSystemService(BluetoothManager.class).getAdapter();
         prefs = app.getSharedPreferences("bluetooth", Context.MODE_PRIVATE);
         IntentFilter events = new IntentFilter(CHANGED);
         events.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         app.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 if (CHANGED.equals(i.getAction()) && !BLUETOOTH.equals(getSentFromPackage())) return;
+                if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction()) && radioOff()) return;
                 if (!listeners.isEmpty()) {
                     main.removeCallbacks(check);
                     main.postDelayed(check, 150);
@@ -66,13 +70,24 @@ final class BackendCoordinator {
         prefs.edit().putInt(RULES, flags).putString(TARGETS, targets).putBoolean(DIRECT_PAUSED, paused).apply();
         send(CONFIG);
     }
+    // A disabled adapter may have no Bluetooth process. Discard replies from the old session.
+    private boolean radioOff() {
+        if (adapter != null && adapter.isEnabled()) return false;
+        main.removeCallbacks(check);
+        if (request != null) main.removeCallbacks(request);
+        request = null;
+        toggleAfterRead = false;
+        publish(new Snapshot(DISABLED, "开启系统蓝牙后可切换低延迟"));
+        return true;
+    }
     private void send(int verb) {
+        if (radioOff()) return;
         main.removeCallbacks(check);
         request = new Reply(verb);
-        if (verb != STATUS || current.state == UNKNOWN)
+        if (verb != STATUS || current.state == UNKNOWN || current.state == DISABLED)
             publish(new Snapshot(verb == STATUS ? READING : WORKING, null));
         else publish(current);
-        Intent intent = new Intent(ACTION).setPackage(BLUETOOTH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        Intent intent = new Intent(ACTION).setPackage(BLUETOOTH)
                 .putExtra(TOKEN, verb)
                 .putExtra("elapsed", SystemClock.elapsedRealtime());
         Bundle options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle();
@@ -90,7 +105,7 @@ final class BackendCoordinator {
         @Override public void onReceive(Context context, Intent intent) {
             Bundle result = getResultExtras(false);
             if (getResultCode() != REPLY || result == null) {
-                finish(new Snapshot(OFFLINE, "未收到模块回执，请检查蓝牙进程的 Zygisk 注入"));
+                finish(new Snapshot(OFFLINE, "未收到模块回执，请检查 Zygisk 是否已启用"));
                 return;
             }
             BackendState state;
@@ -102,7 +117,7 @@ final class BackendCoordinator {
             finish(new Snapshot(state, getResultData(), result.getInt(RESULT_ACTION, -1)));
         }
         private void finish(Snapshot snapshot) {
-            if (request != this) return;
+            if (request != this || radioOff()) return;
             main.removeCallbacks(this);
             request = null;
             if (toggleAfterRead) {

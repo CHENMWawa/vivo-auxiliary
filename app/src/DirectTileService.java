@@ -37,7 +37,8 @@ public final class DirectTileService extends TileService {
         Tile tile = getQsTile();
         if (tile == null) return;
         BackendState.Snapshot snapshot = backend.state();
-        tile.setState(snapshot.active() ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        tile.setState(snapshot.state == BackendState.DISABLED ? Tile.STATE_UNAVAILABLE
+                : snapshot.active() ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.setLabel(getString(R.string.tile_direct));
         tile.setSubtitle(snapshot.state.title);
         tile.setStateDescription(snapshot.state.title);
