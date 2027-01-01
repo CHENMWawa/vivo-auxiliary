@@ -2,16 +2,11 @@
 // Modified from TWS Latency v0.3.0 for vivo Auxiliary.
 package io.github.chenmwawa.vivoauxiliary;
 
-import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.StatusBarManager;
-import android.content.ComponentName;
-import android.content.pm.ResolveInfo;
-import android.provider.Settings;
 import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.graphics.drawable.Icon;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -20,6 +15,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import java.text.Collator;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -32,6 +28,7 @@ public final class BluetoothActivity extends Screen {
     private Button primary, refresh, automationEdit, automationPause;
     private ImageView indicator;
     private ProgressBar progress;
+    private boolean loadingApps;
     private final Runnable observer = this::render;
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -66,11 +63,6 @@ public final class BluetoothActivity extends Screen {
         pause.setMarginStart(dp(8)); ruleButtons.addView(automationPause, pause);
         style(automationEdit, surface2, ink); style(automationPause, surface2, ink);
 
-        LinearLayout tiles = card(homeContent); tiles.addView(text("控制中心", 17, ink, true));
-        Button addTile = action("添加蓝牙低延迟磁贴", this::addTile);
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2); tp.topMargin = dp(10);
-        tiles.addView(addTile, tp); style(addTile, surface2, ink);
-
         render();
     }
     @Override protected void onResume() {
@@ -84,7 +76,8 @@ public final class BluetoothActivity extends Screen {
                 (rules & DirectPolicy.APPS) != 0 && !DirectConfig.usageAllowed(this) ? "按应用开启需要使用情况访问权限" : "规则已设置");
         automationPause.setText(paused ? "恢复自动化" : "暂停自动化");
         automationPause.setVisibility(rules == 0 ? View.GONE : View.VISIBLE);
-        automationPause.setEnabled(!backend.busy()); automationEdit.setEnabled(!backend.busy());
+        automationPause.setEnabled(!backend.busy());
+        automationEdit.setEnabled(!loadingApps && !backend.busy());
         BackendState.Snapshot current = backend.state();
         status.setText(current.state.title);
         detail.setText(current.detail == null ? "A2DP" : current.detail);
@@ -119,14 +112,28 @@ public final class BluetoothActivity extends Screen {
                 .setNegativeButton("取消", null).setPositiveButton("下一步", (d, w) -> apply.run()).show();
     }
     private void chooseApps(int rules) {
+        loadingApps = true;
+        automationEdit.setEnabled(false);
+        async(this::launchers, apps -> {
+            loadingApps = false;
+            automationEdit.setEnabled(!backend.busy());
+            showApps(rules, apps);
+        }, () -> { loadingApps = false; render(); toast("无法读取应用列表"); });
+    }
+    private Map<String, String> launchers() {
         Map<String, String> apps = new LinkedHashMap<>();
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        var launchable = new java.util.ArrayList<>(getPackageManager().queryIntentActivities(launcher, 0));
-        launchable.sort(new ResolveInfo.DisplayNameComparator(getPackageManager()));
-        for (ResolveInfo item : launchable) {
+        var pm = getPackageManager();
+        for (var item : pm.queryIntentActivities(launcher, 0)) {
             String pkg = item.activityInfo.packageName;
-            if (!pkg.equals(getPackageName())) apps.putIfAbsent(pkg, item.loadLabel(getPackageManager()).toString());
+            if (!pkg.equals(getPackageName())) apps.computeIfAbsent(pkg, k -> item.loadLabel(pm).toString());
         }
+        Collator order = Collator.getInstance();
+        Map<String, String> sorted = new LinkedHashMap<>();
+        apps.entrySet().stream().sorted(Map.Entry.comparingByValue(order)).forEach(e -> sorted.put(e.getKey(), e.getValue()));
+        return sorted;
+    }
+    private void showApps(int rules, Map<String, String> apps) {
         Set<String> selected = new LinkedHashSet<>(Arrays.asList(targets().split("\n")));
         selected.remove("");
         for (String pkg : selected) apps.putIfAbsent(pkg, pkg);
@@ -155,13 +162,4 @@ public final class BluetoothActivity extends Screen {
         }));
         dialog.show();
     }
-    private void addTile() {
-        getSystemService(StatusBarManager.class).requestAddTileService(
-                new ComponentName(this, DirectTileService.class), getString(R.string.tile_direct),
-                Icon.createWithResource(this, R.drawable.ic_tile_direct), getMainExecutor(), result -> {
-                    if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) toast("已添加");
-                    else if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) toast("已在控制中心");
-                    else if (result != StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED) toast("请在控制中心编辑页添加");
-                });
-    }
- }
+}

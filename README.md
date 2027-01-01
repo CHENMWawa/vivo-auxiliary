@@ -2,7 +2,7 @@
 
 为搭载 **OriginOS** 的 vivo / iQOO 设备设计。一个 KernelSU 模块搭配原生 Android 管理应用，集中管理开关机动画、系统更新、APK 打开方式、Iris 显示服务、窗口截图与 DRM 限制、CPU 核心和蓝牙低延迟。
 
-[下载预发行版](https://github.com/CHENMWawa/vivo-auxiliary/releases) · [安装与升级](#安装与升级) · [功能指南](#功能指南) · [常见问题](#常见问题) · [从源码构建](#从源码构建)
+[下载正式版](https://github.com/CHENMWawa/vivo-auxiliary/releases/latest) · [安装与升级](#安装与升级) · [功能指南](#功能指南) · [常见问题](#常见问题) · [从源码构建](#从源码构建)
 
 **全新安装时所有功能默认关闭。** 重启和覆盖升级均保留已有设置。
 
@@ -10,7 +10,7 @@
 
 ### 下载哪些文件？
 
-在 [Releases](https://github.com/CHENMWawa/vivo-auxiliary/releases) 的 **Assets** 中下载同一版本的**管理 APK 和模块 ZIP**。只有生成数据包时才需要 Toolkit，它使用独立的版本号。
+在 [正式版](https://github.com/CHENMWawa/vivo-auxiliary/releases/latest) 的 **Assets** 中下载同一版本的**管理 APK 和模块 ZIP**。只有生成数据包时才需要 Toolkit，它使用独立的版本号。
 
 | 文件 | 用途 | 安装位置 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 
 - **基础环境**：运行 OriginOS 的 vivo / iQOO 设备，已安装 KernelSU。管理应用和 Toolkit 要求 Android 14 或更高版本。
 - **系统挂载**：动画和「系统增强」中的功能需要挂载组件。OTA / COTA 屏蔽还要求组件支持目录替换。
-- **蓝牙低延迟**：需要 ARM64 蓝牙进程和兼容的 vivo 蓝牙接口。只有这项功能依赖 Zygisk，无需 LSPosed 或 Shizuku。
+- **蓝牙低延迟**：需要兼容的 vivo A2DP 接口。模块提供 ARM64 和 ARM 32 位两种入口，仅作用于主用户的系统蓝牙主进程。只有这项功能依赖 Zygisk，无需 LSPosed 或 Shizuku。
 
 开发与实测环境：iQOO 9（V2171A），OriginOS 5 / Android 15，固件 `PD2171_A_15.3.19.0.W10`，KernelSU 3.3.2，Hybrid Mount 6.2.5（VFS），Zygisk Next 1.5.2。其他机型或固件的兼容性取决于具体功能。
 
@@ -37,7 +37,7 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 <details>
 <summary>覆盖升级、旧版迁移与模块冲突</summary>
 
-- **常规升级**：直接覆盖安装管理 APK 和模块 ZIP，然后重启。模块配置和导入的资源保存在 `/data/adb/vivo_auxiliary/`，独立于模块安装目录。
+- **常规升级**：先关闭当前的蓝牙低延迟直切，再覆盖安装管理 APK 和模块 ZIP，然后重启，让蓝牙进程加载新版。模块配置和导入的资源保存在 `/data/adb/vivo_auxiliary/`，独立于模块安装目录。
 - **从 pre.2 或更早版本升级**：安装脚本会保留旧版默认生效的项目，优先采用你明确保存的开关值。
 - **从 v1.0.0 升级**：先另存旧模块 `system/media/` 下需要保留的动画 ZIP。新版不内置动画，也不自动迁入旧资源或独立 CPU 模块的配置。
 - **使用独立 CPU 控制模块**：停用旧模块的开机控制，避免两边同时操作核心。
@@ -50,8 +50,8 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 
 | 应用分区 | 功能 | 何时生效 |
 | --- | --- | --- |
-| 个性化 | [开机动画、关机动画](#开机与关机动画) | 应用、停用或删除后重启 |
-| 系统增强 | [屏蔽 OTA、COTA 更新](#ota-与-cota-更新) | 两项独立设置，重启生效 |
+| 个性化 | [设置或导出开关机动画](#开机与关机动画) | 应用、停用或删除后重启 |
+| 系统增强 | [屏蔽云控](#屏蔽云控) | 两项独立设置，重启生效 |
 | 系统增强 | [Iris 缓存复用](#iris-缓存复用) | 确认开启或关闭后重启 |
 | 系统增强 | [解除默认安装器限制](#解除默认安装器限制) | 实验功能，确认开启或关闭后重启 |
 | 系统增强 | [窗口截图限制、DRM 限制](#窗口截图限制与-drm-限制) | 各自使用本机数据包，变更后重启 |
@@ -60,15 +60,15 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 
 ### 开机与关机动画
 
-分别进入「开机动画」或「关机动画」，选择「导入 ZIP」，核对分辨率、帧率和帧数。可以先播放预览，确认后再点「应用动画」。**仅导入或预览不会替换当前动画。**
+在「个性化 → 设置或导出开关机动画」中选择「开机动画」或「关机动画」，再点「导入 ZIP」，核对分辨率、帧率和帧数。可以先播放预览，确认后再点「应用动画」。**仅导入或预览不会替换当前动画。**
 
 - 使用根目录含 `desc.txt` 的 Android 动画 ZIP。预览支持 `p`、`c`、`f` 分段、重复和停顿，不模拟完整的系统渲染效果。
 - 关闭「使用自定义动画」可恢复系统默认并保留文件。需要备份时选择「导出 ZIP」；只有「删除动画」会移除已保存的资源。
 - 应用和导出均保留原始 ZIP，不转码。开机与关机资源分别保存为 `media/bootanimation.zip` 和 `media/shutanimation.zip`。
 
-### OTA 与 COTA 更新
+### 屏蔽云控
 
-两个开关独立工作。模块通过目录替换让系统扫描应用时看不到目标 APK，不修改系统安装器，也不拦截网络请求。
+进入「系统增强 → 屏蔽云控」。目前提供 OTA 和 COTA 更新两个独立开关。模块通过目录替换让系统扫描应用时看不到目标 APK，不修改系统安装器，也不拦截网络请求。
 
 | 开关 | 目标目录 |
 | --- | --- |
@@ -91,12 +91,12 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 
 - [本机补丁](framework/InstallerPatch.java) 只移除 OriginOS `ComponentResolver.PRIORITY_PKG_LIST` 中的原厂安装器例外，保留拨号器。由系统处理候选和首选项，不增加运行时 Hook、后台服务或第三方安装器依赖。关闭并重启可恢复原厂优先级规则，不会清除已保存的系统首选项。
 - 作用于所有用户。对研究机型还会影响 `*/apk.1` 的打开优先级。不会替换系统特权安装器，也不会强制改道明确指定组件的请求、卸载或安装会话确认。分包安装等仍可能使用原厂界面。
-- 开启时检查本机安装器声明与框架结构，匹配后生成 `services.jar` 副本，无需 Toolkit。与窗口功能共用一个挂载点，已有窗口数据包无需重新导入。若在此功能已生效时新生成窗口数据包，请使用 **Toolkit 1.1.1**。变更系统框架后需重新生成失效的补丁。
+- 开启时检查本机安装器声明与框架结构，匹配后生成 `services.jar` 副本，无需 Toolkit。与窗口功能共用一个挂载点，已有窗口数据包无需重新导入。若在此功能已生效时新生成窗口数据包，请使用 **Toolkit 1.1.1 或更高版本**。变更系统框架后需重新生成失效的补丁。
 - 仅在上述 iQOO 9 固件样本上做过隔离验证。尚未验证重启后的实际选择器和“始终”保存行为。框架不兼容可能影响系统启动，必要时用 KernelSU 安全模式停用模块。
 
 ### 窗口截图限制与 DRM 限制
 
-两项功能独立，使用不同的数据包。**Auxiliary Toolkit 1.1.1** 在本机离线分析，不需要 Root、网络或常驻服务。完成导入后可以卸载 Toolkit。
+两项功能独立，使用不同的数据包。**Auxiliary Toolkit 1.1.2** 在本机离线分析，不需要 Root、网络或常驻服务。完成导入后可以卸载 Toolkit。
 
 | 项目 | Toolkit 操作 | 导出文件 | 影响范围 |
 | --- | --- | --- | --- |
@@ -118,6 +118,13 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 
 </details>
 
+### 控制中心磁贴
+
+在主页「硬件控制」中，点 CPU 或蓝牙行右侧的**方格加号**，确认后按系统提示添加。点行内的名称或状态仍会进入详情页。
+
+- **CPU 核心控制**：收起控制中心并打开核心控制页，不会直接改动核心或开机配置。
+- **蓝牙低延迟**：切换当前 A2DP 设备的低延迟状态。已添加的蓝牙磁贴沿用原组件，无需重新添加。
+
 ### CPU 核心控制
 
 **勾选表示要禁用的核心，不表示当前在线。** 核心按最高频率分组，实际状态以刷新后的「在线 / 离线」为准。只有提供 `online` 节点的核心可以切换，最终由内核决定是否允许。
@@ -132,7 +139,7 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 
 ### 蓝牙低延迟
 
-先将 A2DP 耳机设为当前媒体输出，再进入「硬件控制 → 蓝牙低延迟」。可在页面内切换，也可点「添加蓝牙低延迟磁贴」，从控制中心操作。通话和 LE Audio 不使用这条路径。
+先将 A2DP 耳机设为当前媒体输出，再进入「硬件控制 → 蓝牙低延迟」。可在页面内切换，也可使用[控制中心磁贴](#控制中心磁贴)。通话和 LE Audio 不使用这条路径。
 
 在「设置规则」中可选择：
 
@@ -150,7 +157,9 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 | 现象 | 先检查什么 |
 | --- | --- |
 | 首页开关灰色，出现「读取模块配置」 | 确认模块已启用且安装后已重启。在 KernelSU 中给 **vivo Auxiliary** 授予 Root 权限，再点「读取模块配置」。Toolkit 不需要授权。 |
-| OTA / COTA 开启后仍能检查更新 | 核对[更新应用的目录](#ota-与-cota-更新)，检查元模块是否支持目录替换。使用 Hybrid Mount 时可将本模块切换为 VFS 后重启。 |
+| 蓝牙服务未应答 | 在主用户下确认蓝牙已打开、已安装同版模块并重启。若详情提示未收到回执，检查 Zygisk 是否加载到 `com.android.bluetooth`；若提示超时，刷新后再看。排查时可查看 `AuxBluetooth` 标签的启动日志。 |
+| 暂不可切换 · 未识别到 vivo 蓝牙接口 | 模块已应答，但未匹配到当前固件的接口。此时不会发起编码切换。 |
+| OTA / COTA 开启后仍能检查更新 | 核对[更新应用的目录](#屏蔽云控)，检查元模块是否支持目录替换。使用 Hybrid Mount 时可将本模块切换为 VFS 后重启。 |
 | 窗口页显示「其他模块占用」 | 停用其他覆盖 `services.jar` 的模块并重启，再重新分析。 |
 | 重启后 CPU 状态与勾选不同 | 确认已开启并保存「开机自动应用」。进入桌面约 30 秒后先刷新，再对照启动日志，避免手动应用覆盖现场。 |
 | 系统更新后补丁不再匹配 | Iris 重新安装模块；安装器关闭后再开启；窗口或 DRM 项目用 Toolkit 重新生成本机数据包。 |
@@ -171,6 +180,7 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 | `D8_JAR` | 包含 D8 的 R8 JAR，开发环境使用 8.7.18 |
 | `APK_SIGNER` | `apksigner.jar` |
 | `CXX` | Android ARM64 C++ 编译器，例如 NDK 的 `aarch64-linux-android34-clang++` |
+| `CXX32` | Android ARM 32 位 C++ 编译器，例如 NDK 的 `armv7a-linux-androideabi34-clang++` |
 | `APK_KEYSTORE`、`APK_PASS_FILE` | 自备单条目密钥库和口令文件的路径。放在仓库外，覆盖升级需使用相同签名 |
 
 在仓库根目录执行：
@@ -179,7 +189,7 @@ KernelSU 只安装 `vivo_auxiliary-版本.zip`，不要选 GitHub 的 `Source co
 python3 build.py
 ```
 
-构建脚本会重新生成 `build/`，运行蓝牙策略、动画时间线和两类 VAP 数据包测试，然后将管理 APK、Toolkit APK 和模块 ZIP 输出到 `dist/`。模块与管理应用共用 [module.prop](module/module.prop) 中的版本，Toolkit 版本在 [build.py](build.py) 中独立设置。
+构建脚本会重新生成 `build/`，运行蓝牙接口解析、自动化策略、动画时间线和两类 VAP 数据包测试，然后将管理 APK、Toolkit APK 和模块 ZIP 输出到 `dist/`。模块与管理应用共用 [module.prop](module/module.prop) 中的版本，Toolkit 版本在 [build.py](build.py) 中独立设置。
 
 若有本机未修改的 `services.jar`，可设置 `TEST_SERVICES_JAR` 为其路径，额外验证安装器补丁往返、窗口 VAP 一致性与组合输出。不要将框架文件提交到仓库。
 

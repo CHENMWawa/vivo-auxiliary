@@ -14,7 +14,7 @@ public final class CpuActivity extends Screen {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         LinearLayout body = content("CPU 核心控制");
-        LinearLayout settings = card(body);
+        LinearLayout settings = menu(body);
         boot = toggle(settings,"开机自动应用");
         LinearLayout top = new LinearLayout(this); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
         body.addView(top); weighted(top,text("选择要禁用的核心",14,accent,true));
@@ -33,7 +33,9 @@ public final class CpuActivity extends Screen {
         request(cmd.toString());
     }
     private void request(String cmd) {
-        buttons(false); refresh.setEnabled(false); result.setText("读取中…");
+        buttons(false); refresh.setEnabled(false);
+        result.setVisibility(android.view.View.VISIBLE);
+        result.setText(cmd.equals("cpu-info") ? "读取中…" : "处理中…");
         async(() -> Module.call(cmd), output -> {
             render(output,cmd); buttons(true); refresh.setEnabled(true);
         }, () -> { result.setText("无法访问模块"); refresh.setEnabled(true); });
@@ -60,9 +62,13 @@ public final class CpuActivity extends Screen {
             }
         }
         for (var group : groups.entrySet()) {
-            LinearLayout panel = card(list);
-            if (!group.getKey().isEmpty()) panel.addView(text(String.format(Locale.ROOT,"%.2f GHz",
-                    Integer.parseInt(group.getKey()) / 1e6),13,muted,true));
+            LinearLayout panel = menu(list);
+            if (!group.getKey().isEmpty()) {
+                TextView speed = text(String.format(Locale.ROOT, "%.2f GHz",
+                        Integer.parseInt(group.getKey()) / 1e6), 13, muted, true);
+                speed.setPadding(0, dp(8), 0, 0);
+                panel.addView(speed);
+            }
             for (String[] fields : group.getValue()) {
                 String label = "CPU" + fields[0] + ("0".equals(fields[1]) ? "  ·  离线" : "  ·  在线");
                 if ("fixed".equals(fields[1])) { row(panel,label); continue; }
@@ -77,5 +83,6 @@ public final class CpuActivity extends Screen {
             default -> "";
         };
         result.setText(failed.isEmpty() ? message : String.join("、",failed)+" 未切换");
+        result.setVisibility(result.length() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
     }
 }

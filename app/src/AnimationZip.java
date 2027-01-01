@@ -3,11 +3,13 @@ package io.github.chenmwawa.vivoauxiliary;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /** Index Android's desc.txt timeline without unpacking or rewriting the archive. */
 final class AnimationZip {
+    private static final Pattern FRAME = Pattern.compile("\\.(png|jpe?g|webp)$", Pattern.CASE_INSENSITIVE);
     record Part(List<String> frames, int repeats, int pause) {}
     final int width, height, fps;
     final List<Part> parts = new ArrayList<>();
@@ -23,7 +25,7 @@ final class AnimationZip {
             for (var items = zip.entries(); items.hasMoreElements();) {
                 ZipEntry item = items.nextElement(); String name = item.getName();
                 int slash = name.lastIndexOf('/');
-                if (slash < 0 || !name.toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|webp)")) continue;
+                if (slash < 0 || !FRAME.matcher(name).find()) continue;
                 folders.computeIfAbsent(name.substring(0,slash), k -> new ArrayList<>()).add(name);
             }
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(zip.getInputStream(desc), StandardCharsets.UTF_8))) {

@@ -17,10 +17,9 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
-
-import android.widget.Switch;
 import java.io.IOException;
 import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
@@ -44,7 +43,7 @@ abstract class Screen extends Activity {
         bar.setPadding(dp(14), dp(6), dp(18), dp(5)); root.addView(bar);
         if (!isTaskRoot()) {
             Button back = action("‹", this::finish); style(back, bg, ink); back.setTextSize(32);
-            back.setContentDescription("返回"); bar.addView(back, new LinearLayout.LayoutParams(dp(44),dp(52)));
+            back.setContentDescription("返回"); bar.addView(back, new LinearLayout.LayoutParams(dp(48),dp(52)));
         }
         header = text("", 26, ink, true); header.setGravity(Gravity.CENTER_VERTICAL); header.setMinHeight(dp(55));
         header.setPadding(dp(6),0,0,0); weighted(bar, header);
@@ -55,15 +54,29 @@ abstract class Screen extends Activity {
         header.setText(title); LinearLayout col = column(); page(pages, col); return col;
     }
     void section(LinearLayout parent, String title) {
-        TextView name = text(title, 13, accent, true); name.setPadding(dp(6), dp(9), 0, dp(8)); parent.addView(name);
+        TextView name = text(title, 13, accent, true); name.setPadding(dp(6), dp(6), 0, dp(6)); parent.addView(name);
     }
     LinearLayout row(LinearLayout parent, String label) {
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(52)); weighted(row, text(label,16,ink,false)); parent.addView(row); return row;
     }
+    LinearLayout menu(LinearLayout parent) {
+        LinearLayout panel = card(parent);
+        panel.setPadding(dp(16), dp(5), dp(16), dp(5));
+        return panel;
+    }
+    void divider(LinearLayout parent) {
+        View line = new View(this);
+        line.setBackgroundColor(surface2);
+        parent.addView(line, -1, dp(1));
+    }
+    void clickable(View view, Runnable action) {
+        view.setForeground(new RippleDrawable(ColorStateList.valueOf(0x334a79c9), null, shape(ink, 14)));
+        view.setOnClickListener(v -> action.run());
+    }
     Switch toggle(LinearLayout parent, String label) {
         LinearLayout row = row(parent,label); Switch value = new Switch(this); value.setContentDescription(label);
-        row.addView(value); row.setOnClickListener(v -> { if (value.isEnabled()) value.performClick(); });
+        row.addView(value); clickable(row, () -> { if (value.isEnabled()) value.performClick(); });
         return value;
     }
     Button wide(LinearLayout parent, String label, Runnable click) {
@@ -106,7 +119,7 @@ abstract class Screen extends Activity {
     LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
     LinearLayout card(LinearLayout parent) {
         LinearLayout c = column(); c.setBackground(shape(surface, 24)); c.setPadding(dp(16), dp(15), dp(16), dp(15));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(12); parent.addView(c, p); return c;
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(8); parent.addView(c, p); return c;
     }
     TextView text(String text, int size, int color, boolean bold) {
         TextView v = new TextView(this); v.setText(text); v.setTextSize(size); v.setTextColor(color);

@@ -8,25 +8,30 @@ import android.bluetooth.BluetoothProfile;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-/** Resolve public vendor members with the actual Bluetooth application's class loader. */
+/** Resolve vendor APIs inside the Bluetooth app, not against the manager's SDK stubs. */
 final class VivoA2dp {
-    private final Method manager, service, active, status, connection, enter, exit, property;
-    private final Field latency, pending;
+    private final Method manager, service, active, status, property;
+    private final Field latency;
+    private CodecSwitch codecSwitch;
 
     VivoA2dp(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> game = loader.loadClass("com.android.bluetooth.vivo.GameModeManager");
         Class<?> a2dp = loader.loadClass("com.android.bluetooth.a2dp.A2dpService");
-        manager = game.getMethod("getInstance");
-        latency = game.getField("mSbcLL");
-        Class<?> sbc = latency.getType(); // SbcLowLatancy on OriginOS 5
-        pending = sbc.getField("is_codec_pending");
-        enter = sbc.getMethod("getIntoCodecChange", BluetoothDevice.class);
-        exit = sbc.getMethod("getOutCodecChange", BluetoothDevice.class);
-        service = a2dp.getMethod("getA2dpService");
-        active = a2dp.getMethod("getActiveDevice");
-        status = a2dp.getMethod("getCodecStatus", BluetoothDevice.class);
-        connection = a2dp.getMethod("getConnectionState", BluetoothDevice.class);
+        manager = VendorMembers.method(game, "getInstance");
+        latency = VendorMembers.field(game, "mSbcLL");
+        service = VendorMembers.method(a2dp, "getA2dpService");
+        active = VendorMembers.method(a2dp, "getActiveDevice");
+        status = VendorMembers.method(a2dp, "getCodecStatus", BluetoothDevice.class);
         property = Class.forName("android.os.SystemProperties").getMethod("getBoolean", String.class, boolean.class);
+    }
+
+    // The field can be declared as a base type. Resolve both directions before allowing a write.
+    private record CodecSwitch(Class<?> type, Field pending, Method enter, Method exit) {
+        CodecSwitch(Class<?> type) throws ReflectiveOperationException {
+            this(type, VendorMembers.field(type, "is_codec_pending"),
+                    VendorMembers.method(type, "getIntoCodecChange", BluetoothDevice.class),
+                    VendorMembers.method(type, "getOutCodecChange", BluetoothDevice.class));
+        }
     }
 
     record Route(Object service, Object impl, BluetoothDevice device, int codec, boolean pending, boolean bitpool) {
@@ -46,8 +51,11 @@ final class VivoA2dp {
     Route read() throws ReflectiveOperationException {
         Object svc = service.invoke(null);
         BluetoothDevice device = svc == null ? null : (BluetoothDevice) active.invoke(svc);
-        Object impl = device == null ? null : latency.get(manager.invoke(null));
-        return new Route(svc, impl, device, codec(svc, device), impl != null && pending.getBoolean(impl),
+        Object mgr = device == null ? null : manager.invoke(null);
+        Object impl = mgr == null ? null : latency.get(mgr);
+        if (impl != null && (codecSwitch == null || codecSwitch.type != impl.getClass()))
+            codecSwitch = new CodecSwitch(impl.getClass());
+        return new Route(svc, impl, device, codec(svc, device), impl != null && codecSwitch.pending.getBoolean(impl),
                 (boolean) property.invoke(null, "persist.bluetooth.enablebitpool", false));
     }
     private int codec(Object svc, BluetoothDevice device) throws ReflectiveOperationException {
@@ -56,12 +64,18 @@ final class VivoA2dp {
         return config == null ? -1 : config.getCodecType();
     }
     boolean released(Object svc, BluetoothDevice original, int baseline) throws ReflectiveOperationException {
-        return svc == null || (int) connection.invoke(svc, original) == BluetoothProfile.STATE_DISCONNECTED
-                || codec(svc, original) == baseline;
+        if (svc == null) return true;
+        try {
+            Method connection = VendorMembers.method(svc.getClass(), "getConnectionState", BluetoothDevice.class);
+            if ((int) connection.invoke(svc, original) == BluetoothProfile.STATE_DISCONNECTED) return true;
+        } catch (NoSuchMethodException ignored) {
+            // Without a disconnect signal, require confirmation of the original codec.
+        }
+        return codec(svc, original) == baseline;
     }
     boolean switchCodec(Route route, boolean closing) throws ReflectiveOperationException {
-        if (!route.device().equals(active.invoke(route.service())) || pending.getBoolean(route.impl())) return false;
-        (closing ? exit : enter).invoke(route.impl(), route.device());
+        if (!route.device().equals(active.invoke(route.service())) || codecSwitch.pending.getBoolean(route.impl())) return false;
+        (closing ? codecSwitch.exit : codecSwitch.enter).invoke(route.impl(), route.device());
         return true;
     }
 }

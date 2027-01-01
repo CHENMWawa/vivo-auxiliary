@@ -72,21 +72,34 @@ final class BackendCoordinator {
         if (verb != STATUS || current.state == UNKNOWN)
             publish(new Snapshot(verb == STATUS ? READING : WORKING, null));
         else publish(current);
-        Intent intent = new Intent(ACTION).setPackage(BLUETOOTH).putExtra(TOKEN, verb)
+        Intent intent = new Intent(ACTION).setPackage(BLUETOOTH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra(TOKEN, verb)
                 .putExtra("elapsed", SystemClock.elapsedRealtime());
         Bundle options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle();
         main.postDelayed(request, 6500);
-        app.sendOrderedBroadcast(intent, null, options, request, main, 0, null, null);
+        try {
+            app.sendOrderedBroadcast(intent, null, options, request, main, 0, null, null);
+        } catch (SecurityException e) {
+            request.finish(new Snapshot(BLOCKED, "系统拒绝向蓝牙进程发送请求"));
+        }
     }
     private final class Reply extends BroadcastReceiver implements Runnable {
         final int verb;
         Reply(int verb) { this.verb = verb; }
-        public void run() { finish(new Snapshot(OFFLINE, "未收到蓝牙进程的回复")); }
+        public void run() { finish(new Snapshot(OFFLINE, "等待蓝牙进程回复超时")); }
         @Override public void onReceive(Context context, Intent intent) {
             Bundle result = getResultExtras(false);
-            if (getResultCode() != REPLY || result == null) { run(); return; }
-            finish(new Snapshot(BackendState.valueOf(result.getString(RESULT_STATE)), getResultData(),
-                    result.getInt(RESULT_ACTION, -1)));
+            if (getResultCode() != REPLY || result == null) {
+                finish(new Snapshot(OFFLINE, "未收到模块回执，请检查蓝牙进程的 Zygisk 注入"));
+                return;
+            }
+            BackendState state;
+            try { state = BackendState.valueOf(result.getString(RESULT_STATE, "")); }
+            catch (IllegalArgumentException e) {
+                finish(new Snapshot(FAILED, "无法识别蓝牙模块回执"));
+                return;
+            }
+            finish(new Snapshot(state, getResultData(), result.getInt(RESULT_ACTION, -1)));
         }
         private void finish(Snapshot snapshot) {
             if (request != this) return;

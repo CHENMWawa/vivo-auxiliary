@@ -14,6 +14,7 @@ import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Process;
 import android.os.SystemClock;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -29,7 +30,7 @@ final class BluetoothControl {
     private static final Uri CONFIG_URI = Uri.parse("content://" + CONFIG_AUTHORITY);
     private final Context app;
     private final Handler worker;
-    private final VivoA2dp firmware;
+    private VivoA2dp firmware;
     private final DirectPolicy policy = new DirectPolicy();
     private final Runnable probe = () -> update(false);
     private BluetoothDevice last, owner;
@@ -38,17 +39,18 @@ final class BluetoothControl {
     private long deadline, stableSince, lostSince, pendingSince;
     private Snapshot previous;
 
-    BluetoothControl(Context app, Handler worker) throws ReflectiveOperationException {
+    BluetoothControl(Context app, Handler worker) {
         this.app = app;
         this.worker = worker;
-        firmware = new VivoA2dp(app.getClassLoader());
     }
     void register() {
         app.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                if (!isOrderedBroadcast() || !APP.equals(getSentFromPackage())
-                        || !UserHandle.getUserHandleForUid(getSentFromUid()).equals(UserHandle.getUserHandleForUid(0))) return;
-                int verb = i.getIntExtra(TOKEN, STATUS);
+                int uid = getSentFromUid();
+                if (!isOrderedBroadcast() || !APP.equals(getSentFromPackage()) || uid < Process.FIRST_APPLICATION_UID
+                        || !UserHandle.getUserHandleForUid(uid).equals(UserHandle.getUserHandleForUid(0))) return;
+                int verb = i.getIntExtra(TOKEN, -1);
+                if (verb < STATUS || verb > TOGGLE) return;
                 long sent = i.getLongExtra("elapsed", 0);
                 Snapshot reply = run(verb, sent);
                 Bundle data = new Bundle();
@@ -58,6 +60,15 @@ final class BluetoothControl {
                 previous = reply;
             }
         }, new IntentFilter(ACTION), SIGNATURE_PERMISSION, worker, Context.RECEIVER_EXPORTED);
+        // Device/event observers are not a prerequisite for answering a direct request.
+        try {
+            observeChanges();
+        } catch (RuntimeException e) {
+            Log.w(BluetoothEntry.TAG, "Bluetooth event registration", e);
+        }
+        update(true);
+    }
+    private void observeChanges() {
         IntentFilter events = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
         events.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
         events.addAction(ACTIVE_ROUTE);
@@ -74,22 +85,29 @@ final class BluetoothControl {
         resolver.registerContentObserver(Settings.System.getUriFor(GAME), false, game);
         resolver.registerContentObserver(Settings.System.getUriFor(MODE), false, game);
         resolver.registerContentObserver(Settings.Secure.getUriFor(MODE), false, game);
-        update(true);
     }
     private void update(boolean reload) {
         Snapshot s = run(reload || policy.tracksApps() ? CONFIG : AUTO, SystemClock.elapsedRealtime());
         if (previous != null && previous.state == s.state && previous.action == s.action
                 && Objects.equals(previous.detail, s.detail)) return;
         previous = s;
-        Bundle options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle();
-        app.sendBroadcast(new Intent(CHANGED).setPackage(APP), null, options);
+        try {
+            Bundle options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle();
+            app.sendBroadcast(new Intent(CHANGED).setPackage(APP), null, options);
+        } catch (RuntimeException e) {
+            Log.w(BluetoothEntry.TAG, "State notification", e);
+        }
     }
     private static final int AUTO = -1;
     private Snapshot run(int verb, long sent) {
         try {
             if (!app.getSystemService(UserManager.class).isUserUnlocked())
                 return new Snapshot(BackendState.BLOCKED, "等待用户解锁");
+            if (firmware == null) firmware = new VivoA2dp(app.getClassLoader());
             return apply(verb, sent);
+        } catch (ClassNotFoundException | NoSuchFieldException | NoSuchMethodException | IllegalAccessException | LinkageError e) {
+            Log.e(BluetoothEntry.TAG, "A2DP interface", e);
+            return new Snapshot(BackendState.BLOCKED, "未识别到 vivo 蓝牙接口");
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.e(BluetoothEntry.TAG, "A2DP request", e);
             return new Snapshot(BackendState.FAILED, "蓝牙接口未返回结果", owner == null ? -1 : OFF);
