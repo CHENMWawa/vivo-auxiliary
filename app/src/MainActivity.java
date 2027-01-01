@@ -233,8 +233,6 @@ public final class MainActivity extends OptionsScreen {
         super.onResume();
         if (defaults.getVisibility() == View.VISIBLE) readDefaults();
         backend.observe(observer);
-        observer.run();
-        backend.refresh();
     }
     @Override protected void onPause() {
         backend.remove(observer);

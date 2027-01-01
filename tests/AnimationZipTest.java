@@ -13,7 +13,7 @@ public final class AnimationZipTest {
             for (String name : new String[]{"a/02.png","a/01.png","a/trim.txt","b/01.JpG"})
                 zip.putNextEntry(new ZipEntry(name));
         }
-        return new AnimationZip(file.toFile());
+        try (var zip = new ZipFile(file.toFile())) { return new AnimationZip(zip); }
     }
     public static void main(String[] args) throws IOException {
         Path file = Files.createTempFile(Path.of("build"), "animation", ".zip");

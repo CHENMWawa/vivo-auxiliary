@@ -60,10 +60,16 @@ final class BluetoothControl {
                 previous = reply;
             }
         }, new IntentFilter(ACTION), SIGNATURE_PERMISSION, worker, Context.RECEIVER_EXPORTED);
-        // Device/event observers are not a prerequisite for answering a direct request.
+        // The APK is fixed for this process. Reply even if its codec API does not match.
+        try {
+            firmware = new VivoA2dp(app.getClassLoader());
+        } catch (ReflectiveOperationException | LinkageError e) {
+            Log.e(BluetoothEntry.TAG, "A2DP interface", e);
+            return;
+        }
         try {
             observeChanges();
-        } catch (RuntimeException e) {
+        } catch (SecurityException e) {
             Log.w(BluetoothEntry.TAG, "Bluetooth event registration", e);
         }
         update(true);
@@ -94,7 +100,7 @@ final class BluetoothControl {
         try {
             Bundle options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle();
             app.sendBroadcast(new Intent(CHANGED).setPackage(APP), null, options);
-        } catch (RuntimeException e) {
+        } catch (SecurityException e) {
             Log.w(BluetoothEntry.TAG, "State notification", e);
         }
     }
@@ -103,11 +109,8 @@ final class BluetoothControl {
         try {
             if (!app.getSystemService(UserManager.class).isUserUnlocked())
                 return new Snapshot(BackendState.BLOCKED, "等待用户解锁");
-            if (firmware == null) firmware = new VivoA2dp(app.getClassLoader());
+            if (firmware == null) return new Snapshot(BackendState.BLOCKED, "未识别到 vivo 蓝牙接口");
             return apply(verb, sent);
-        } catch (ClassNotFoundException | NoSuchFieldException | NoSuchMethodException | IllegalAccessException | LinkageError e) {
-            Log.e(BluetoothEntry.TAG, "A2DP interface", e);
-            return new Snapshot(BackendState.BLOCKED, "未识别到 vivo 蓝牙接口");
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.e(BluetoothEntry.TAG, "A2DP request", e);
             return new Snapshot(BackendState.FAILED, "蓝牙接口未返回结果", owner == null ? -1 : OFF);
@@ -125,9 +128,7 @@ final class BluetoothControl {
         if (verb == CONFIG) {
             Bundle data = config("read");
             if (data == null) return new Snapshot(BackendState.FAILED, "未读取到自动化设置");
-            policy.configure(data.getInt(RULES));
-            policy.pause(data.getBoolean(DIRECT_PAUSED));
-            policy.foreground(data.getBoolean(MATCH));
+            policy.configure(data.getInt(RULES), data.getBoolean(DIRECT_PAUSED), data.getBoolean(MATCH));
         }
         Route route = firmware.read();
         long now = SystemClock.elapsedRealtime();

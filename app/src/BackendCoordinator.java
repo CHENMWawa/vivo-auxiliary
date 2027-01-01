@@ -52,7 +52,11 @@ final class BackendCoordinator {
             }
         }, events, "android.permission.BLUETOOTH_PRIVILEGED", main, Context.RECEIVER_EXPORTED);
     }
-    void observe(Runnable observer) { listeners.add(observer); }
+    void observe(Runnable observer) {
+        listeners.add(observer);
+        if (request == null) send(STATUS);
+        else observer.run();
+    }
     void remove(Runnable observer) { listeners.remove(observer); }
     private void publish(Snapshot snapshot) {
         current = snapshot;

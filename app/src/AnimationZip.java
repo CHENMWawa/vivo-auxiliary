@@ -16,9 +16,9 @@ final class AnimationZip {
     final long bytes;
     int count;
 
-    AnimationZip(File file) throws IOException {
-        bytes = file.length();
-        try (ZipFile zip = new ZipFile(file)) {
+    AnimationZip(ZipFile zip) throws IOException {
+        bytes = new File(zip.getName()).length();
+        try {
             ZipEntry desc = zip.getEntry("desc.txt");
             if (desc == null) throw new IOException("desc.txt");
             Map<String,List<String>> folders = new HashMap<>();

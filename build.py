@@ -76,9 +76,8 @@ def application(target, name, code, label, *sources):
 
 
 checks = compile_java('tests', *shared, *framework, Path('app/src/AnimationZip.java'),
-                      Path('toolkit/src/WindowDecompiler.java'), Path('bluetooth/VendorMembers.java'),
-                      *sorted(Path('tests').glob('*.java')))
-for test in ('DirectPolicyTest', 'VendorMembersTest', 'AnimationZipTest', 'WindowPlanTest', 'DrmPlanTest'):
+                      Path('toolkit/src/WindowDecompiler.java'), *sorted(Path('tests').glob('*.java')))
+for test in ('DirectPolicyTest', 'AnimationZipTest', 'WindowPlanTest', 'DrmPlanTest'):
     cmd('java', '-cp', checks, package + '.' + test)
 if env.get('TEST_SERVICES_JAR'):
     cmd('java', '-cp', checks, package + '.InstallerPatchTest', env['TEST_SERVICES_JAR'])

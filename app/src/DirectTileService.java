@@ -17,8 +17,6 @@ public final class DirectTileService extends TileService {
     @Override public void onStartListening() {
         super.onStartListening();
         backend.observe(observer);
-        backend.refresh();
-        render();
     }
     @Override public void onStopListening() {
         backend.remove(observer);

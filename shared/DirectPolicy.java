@@ -9,23 +9,15 @@ final class DirectPolicy {
     private int rules;
     private boolean suppressed, manual, target, entryUsed;
 
-    void configure(int next) {
-        if (next == rules) return;
+    void configure(int next, boolean paused, boolean matches) {
+        boolean foreground = (next & APPS) != 0 && matches;
+        if (next != rules || (suppressed && !paused) || (foreground && !target)) entryUsed = false;
+        if (paused) manual = false;
         rules = next;
-        entryUsed = false;
-        if ((rules & APPS) == 0) foreground(false);
-    }
-    void foreground(boolean matches) {
-        matches &= (rules & APPS) != 0;
-        if (matches && !target) entryUsed = false;
-        target = matches;
+        suppressed = paused;
+        target = foreground;
     }
     void routeChanged() { entryUsed = false; }
-    void pause(boolean paused) {
-        if (suppressed && !paused) entryUsed = false;
-        if (paused) manual = false;
-        suppressed = paused;
-    }
     boolean tracksApps() { return !suppressed && (rules & APPS) != 0; }
     boolean watches() { return tracksApps() || mayRepair(); }
     void manualOn() { manual = true; suppressed = false; }

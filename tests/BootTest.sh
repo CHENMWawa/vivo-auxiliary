@@ -30,6 +30,16 @@ boot() { sh "$M/boot-completed.sh"; }
 core() { test "$(cat "$S/cpu$1/online")" = "$2"; }
 mounts() { sh "$M/late-load.sh"; sh "$M/post-fs-data.sh"; }
 
+# Frequency is optional. A missing online switch means the core is fixed.
+mkdir -p "$S/cpu0" "$S/cpu4/cpufreq"
+echo 1800000 > "$S/cpu4/cpufreq/cpuinfo_max_freq"
+info=$(sh "$M/control.sh" cpu-info)
+printf '%s\n' "$info" | grep -qx 'cpu=0 fixed *'
+printf '%s\n' "$info" | grep -qx 'cpu=4 1 1800000'
+printf '%s\n' "$info" | grep -qx 'cpu=6 1 *'
+sh "$M/control.sh" home | grep -qx 'online=4,6-7'
+echo 'PASS CPU listing: fixed core, frequency groups and missing optional frequency'
+
 # Resources alone do not activate their switches.
 mkdir -p "$D/media" "$D/window" "$D/drm"
 touch "$M/iris.jar" "$D/media/bootanimation.zip" "$D/media/shutanimation.zip" "$D/window/info" "$D/drm/info"

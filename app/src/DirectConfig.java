@@ -67,7 +67,7 @@ public final class DirectConfig extends ContentProvider {
         UsageEvents events = c.getSystemService(UsageStatsManager.class).queryEvents(usageCursor, now);
         if (events == null) return false;
         UsageEvents.Event event = new UsageEvents.Event();
-        while (events.hasNextEvent() && events.getNextEvent(event)) {
+        while (events.getNextEvent(event)) {
             int type = event.getEventType();
             if (type == UsageEvents.Event.ACTIVITY_RESUMED) {
                 lastResumed = event.getPackageName();

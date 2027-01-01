@@ -19,7 +19,6 @@ public final class AnimationActivity extends Screen {
     private String slot, title;
     private File stored, draft;
     private Clip saved, pending;
-    private boolean enabled;
     private LinearLayout preview, controls, manage;
     private ImageView image;
     private TextView info, status;
@@ -57,7 +56,7 @@ public final class AnimationActivity extends Screen {
             if (!values.containsKey(slot+"_file")) return null;
             try (var out = new FileOutputStream(stored)) { Module.transfer("media-read "+slot,null,out); }
             return new Clip(stored,"1".equals(values.get(slot+"_animation")));
-        }, clip -> { saved = clip; enabled = clip != null && clip.enabled; render(); },
+        }, clip -> { saved = clip; render(); },
             () -> status.setText("无法读取动画"));
     }
     private void busy(String message) {
@@ -66,6 +65,7 @@ public final class AnimationActivity extends Screen {
     private void render() {
         stop();
         Clip clip = pending != null ? pending : saved;
+        boolean enabled = saved != null && saved.enabled;
         status.setText(pending != null ? "待应用" : enabled ? "自定义动画" : "系统默认");
         preview.setVisibility(clip == null ? View.GONE : View.VISIBLE);
         image.setImageBitmap(clip == null ? null : clip.first);
@@ -76,7 +76,7 @@ public final class AnimationActivity extends Screen {
         }
         controls.setVisibility(View.VISIBLE);
         use.setOnCheckedChangeListener(null); use.setChecked(enabled);
-        use.setOnCheckedChangeListener((b,on) -> change("set "+slot+"_animation "+(on ? 1 : 0),() -> enabled = on));
+        use.setOnCheckedChangeListener((b,on) -> change("set "+slot+"_animation "+(on ? 1 : 0),() -> saved.enabled = on));
         int showSaved = saved != null && pending == null ? View.VISIBLE : View.GONE;
         ((View)use.getParent()).setVisibility(showSaved); manage.setVisibility(showSaved);
         select.setVisibility(pending == null ? View.VISIBLE : View.GONE);
@@ -87,7 +87,7 @@ public final class AnimationActivity extends Screen {
         async(() -> Module.call(command), ok -> { done.run(); changed(); }, () -> fail("保存失败"));
     }
     private void delete() {
-        change("media-delete "+slot,() -> { saved = null; enabled = false; stored.delete(); });
+        change("media-delete "+slot,() -> { saved = null; stored.delete(); });
     }
     private void apply() {
         busy("保存中…");
@@ -98,7 +98,7 @@ public final class AnimationActivity extends Screen {
             return pending;
         }, clip -> {
             File old = stored; stored = draft; draft = old; draft.delete();
-            saved = clip; pending = null; enabled = true; changed();
+            saved = clip; pending = null; changed();
         }, () -> fail("应用失败"));
     }
     private void changed() { render(); toast("已保存，重启生效"); }
@@ -138,14 +138,18 @@ public final class AnimationActivity extends Screen {
         final AnimationZip index;
         final Bitmap first;
         final File file;
-        final boolean enabled;
-        Clip(File file,boolean enabled) throws IOException {
-            this.file = file; this.enabled = enabled; index = new AnimationZip(file);
-            try (var zip = new ZipFile(file)) { first = decode(zip,index.frame(0)); }
+        final BitmapFactory.Options options = new BitmapFactory.Options();
+        boolean enabled;
+        Clip(File file, boolean enabled) throws IOException {
+            this.file = file;
+            this.enabled = enabled;
+            try (var zip = new ZipFile(file)) {
+                index = new AnimationZip(zip);
+                options.inSampleSize = Integer.highestOneBit(Math.max(1, Math.max(index.width, index.height) / 480));
+                first = decode(zip, index.frame(0));
+            }
         }
-        Bitmap decode(ZipFile zip,String name) throws IOException {
-            var options = new BitmapFactory.Options();
-            options.inSampleSize = Integer.highestOneBit(Math.max(1,Math.max(index.width,index.height)/480));
+        Bitmap decode(ZipFile zip, String name) throws IOException {
             try (InputStream in = zip.getInputStream(zip.getEntry(name))) {
                 Bitmap b = BitmapFactory.decodeStream(in,null,options);
                 if (b == null) throw new IOException(name);

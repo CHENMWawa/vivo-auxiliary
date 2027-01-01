@@ -50,7 +50,8 @@ public final class BluetoothActivity extends Screen {
         primary = action("检查状态", () -> {
             if (backend.state().state == BackendState.DISABLED) startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
             else backend.primary();
-        }); weighted(buttons, primary);
+        });
+        weighted(buttons, primary);
         refresh = action("刷新", backend::refresh);
         LinearLayout.LayoutParams ref = new LinearLayout.LayoutParams(-2, -2); ref.setMarginStart(dp(8)); buttons.addView(refresh, ref);
         style(refresh, surface2, ink);
@@ -65,11 +66,10 @@ public final class BluetoothActivity extends Screen {
         LinearLayout.LayoutParams pause = new LinearLayout.LayoutParams(0, -2, 1);
         pause.setMarginStart(dp(8)); ruleButtons.addView(automationPause, pause);
         style(automationEdit, surface2, ink); style(automationPause, surface2, ink);
-
-        render();
     }
     @Override protected void onResume() {
-        super.onResume(); backend.observe(observer); backend.refresh(); render();
+        super.onResume();
+        backend.observe(observer);
     }
     @Override protected void onPause() { backend.remove(observer); super.onPause(); }
     private void render() {

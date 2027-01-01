@@ -1,6 +1,6 @@
 id=vivo_auxiliary
 name=vivo Auxiliary
-version=v1.2.0
-versionCode=12000
+version=v1.2.1
+versionCode=12001
 author=ChatGPT
 description=自定义开关机动画，屏蔽 OTA、COTA，复用 Iris 缓存，解除默认安装器限制，管理窗口截图与 DRM 限制。支持 CPU 核心控制、蓝牙低延迟直切与自动化，提供两项控制中心磁贴。

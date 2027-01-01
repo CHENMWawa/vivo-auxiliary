@@ -27,8 +27,10 @@ summary() {
     if window_conflict; then echo window_conflict=1; fi
     if [ -f "$DRM/info" ]; then echo drm_ready=1; fi
     if [ -f "$DRM/stale" ]; then echo drm_stale=1; fi
-    echo "online=$(cat "$CPU/online")"
-    echo "present=$(cat "$CPU/present")"
+    read -r online < "$CPU/online"
+    read -r present < "$CPU/present"
+    echo "online=$online"
+    echo "present=$present"
 }
 option() {
     case "$1" in block_ota|block_cota|iris_cache|boot_animation|shut_animation|window_capture|installer_choice|drm_disable) ;; *) exit 2;; esac
@@ -42,8 +44,9 @@ cpu_info() {
     if [ -f cpu.conf ]; then cat cpu.conf; fi
     for p in "$CPU"/cpu[0-9]*; do
         n=${p##*cpu}
-        if [ -f "$p/online" ]; then value=$(cat "$p/online"); else value=fixed; fi
-        echo "cpu=$n $value $(cat "$p/cpufreq/cpuinfo_max_freq" 2>/dev/null)"
+        if [ -f "$p/online" ]; then read -r value < "$p/online"; else value=fixed; fi
+        read -r max 2>/dev/null < "$p/cpufreq/cpuinfo_max_freq" || max=''
+        echo "cpu=$n $value $max"
     done
 }
 # Apply online transitions first. Restore only CPUs taken offline by this module.
